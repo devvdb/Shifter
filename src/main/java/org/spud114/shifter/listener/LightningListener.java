@@ -1,4 +1,4 @@
-package org.spud114.shifter;
+package org.spud114.shifter.listener;
 
 import org.bukkit.event.Listener;
 

@@ -1,8 +1,11 @@
 package org.spud114.shifter;
 
 import org.bukkit.plugin.java.JavaPlugin;
+import org.spud114.shifter.listener.ShiftDisconnectListener;
+import org.spud114.shifter.listener.UnshiftListener;
+import org.spud114.shifter.listener.WalkerInputListener;
 import org.spud114.shifter.story.ShifterStoryManager;
-import org.spud114.shifter.story.TeleportationMatrixListener;
+import org.spud114.shifter.listener.TeleportationMatrixListener;
 import org.spud114.shifter.story.TeleportationMatrixManager;
 import org.spud114.shifter.walker.combat.WalkerHitListener;
 
@@ -82,6 +85,11 @@ public final class Shifter
                         ),
                         this
                 );
+
+        getServer().getPluginManager().registerEvents(
+                new ShiftDisconnectListener(shiftManager),
+                this
+        );
 
 
         getServer()

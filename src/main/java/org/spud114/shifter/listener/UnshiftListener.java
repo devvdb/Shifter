@@ -1,4 +1,4 @@
-package org.spud114.shifter;
+package org.spud114.shifter.listener;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -6,6 +6,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.spud114.shifter.ShiftManager;
 
 public class UnshiftListener
         implements Listener {

@@ -1,10 +1,11 @@
-package org.spud114.shifter;
+package org.spud114.shifter.listener;
 
 import org.bukkit.Input;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInputEvent;
+import org.spud114.shifter.ShiftManager;
 import org.spud114.shifter.walker.Walker;
 
 public class WalkerInputListener
