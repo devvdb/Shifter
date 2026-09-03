@@ -1,5 +1,7 @@
 package org.spud114.shifter.walker.combat;
 
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -8,8 +10,11 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.*;
+import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
+import org.spud114.shifter.Shifter;
 import org.spud114.shifter.walker.Walker;
 import org.spud114.shifter.walker.WalkerLeg;
 import org.spud114.shifter.walker.WalkerModel;
@@ -20,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class WalkerCombat {
 
@@ -49,6 +55,18 @@ public class WalkerCombat {
     private static final int FOOT_SUPPORT_RADIUS =
             6;
 
+    private static final double FLYING_DEBRIS_CHANCE =
+            0.45;
+
+    private static final double FLYING_DEBRIS_MIN_UP =
+            0.45;
+
+    private static final double FLYING_DEBRIS_MAX_UP =
+            1.10;
+
+    private static final double FLYING_DEBRIS_HORIZONTAL =
+            0.55;
+
     /*
      * Normal landing destruction extends farther than the
      * protected support area.
@@ -68,6 +86,34 @@ public class WalkerCombat {
 
     private static final long GROUND_POUND_INTERVAL =
             20L * 30L;
+
+    /*
+     * Ground-pound animation:
+     *
+     * 2 ticks  = short upward preload
+     * 4 ticks  = violent drop to the ground
+     * 6 ticks  = return to normal Phase-2 height
+     */
+    private static final int GROUND_POUND_LIFT_TICKS =
+            2;
+
+    private static final int GROUND_POUND_SLAM_TICKS =
+            4;
+
+    private static final int GROUND_POUND_RECOVER_TICKS =
+            6;
+
+    private static final double GROUND_POUND_LIFT_HEIGHT =
+            6.0;
+
+    /*
+     * Core-death cinematic.
+     */
+    private static final int DEFEAT_ASCENT_TICKS =
+            40;
+
+    private static final double DEFEAT_ASCENT_PER_TICK =
+            1.60;
 
     /*
      * ========================================
@@ -147,9 +193,156 @@ public class WalkerCombat {
     ) {
     }
 
+    private void smashBlockWithDebris(
+            Block block,
+            Location impactCenter
+    ) {
+
+        if (block == null) {
+            return;
+        }
+
+        if (!canSmash(
+                block.getType()
+        )) {
+            return;
+        }
+
+        BlockData blockData =
+                block.getBlockData()
+                        .clone();
+
+        Location blockLocation =
+                block.getLocation()
+                        .add(
+                                0.5,
+                                0.5,
+                                0.5
+                        );
+
+        /*
+         * Remove the real terrain block first.
+         */
+        block.setType(
+                Material.AIR,
+                false
+        );
+
+        /*
+         * Only 45% of destroyed blocks become flying debris.
+         */
+        if (ThreadLocalRandom
+                .current()
+                .nextDouble()
+                >= FLYING_DEBRIS_CHANCE) {
+
+            return;
+        }
+
+        FallingBlock debris =
+                block.getWorld()
+                        .spawnFallingBlock(
+                                blockLocation,
+                                blockData
+                        );
+
+        /*
+         * The debris is visual/destructive fallout only.
+         *
+         * It should NOT duplicate terrain by placing
+         * itself again when it lands.
+         */
+        debris.setDropItem(
+                false
+        );
+
+        debris.setCancelDrop(
+                true
+        );
+
+        debris.setHurtEntities(
+                false
+        );
+
+        /*
+         * Push mostly upward, but also outward from the
+         * leg impact so the terrain bursts away from it.
+         */
+        Vector outward =
+                blockLocation
+                        .toVector()
+                        .subtract(
+                                impactCenter
+                                        .toVector()
+                        );
+
+        outward.setY(
+                0
+        );
+
+        if (outward.lengthSquared()
+                >
+                0.0001) {
+
+            outward.normalize();
+
+        } else {
+
+            double randomAngle =
+                    ThreadLocalRandom
+                            .current()
+                            .nextDouble(
+                                    0.0,
+                                    Math.PI * 2.0
+                            );
+
+            outward =
+                    new Vector(
+                            Math.cos(
+                                    randomAngle
+                            ),
+                            0,
+                            Math.sin(
+                                    randomAngle
+                            )
+                    );
+        }
+
+        double horizontalStrength =
+                ThreadLocalRandom
+                        .current()
+                        .nextDouble(
+                                0.15,
+                                FLYING_DEBRIS_HORIZONTAL
+                        );
+
+        double upwardStrength =
+                ThreadLocalRandom
+                        .current()
+                        .nextDouble(
+                                FLYING_DEBRIS_MIN_UP,
+                                FLYING_DEBRIS_MAX_UP
+                        );
+
+        Vector velocity =
+                outward.multiply(
+                        horizontalStrength
+                );
+
+        velocity.setY(
+                upwardStrength
+        );
+
+        debris.setVelocity(
+                velocity
+        );
+    }
+
     private final Walker walker;
 
     private final WalkerModel model;
+
+    private final Shifter plugin;
 
     private final List<WalkerSegment> legSegments =
             new ArrayList<>();
@@ -170,6 +363,26 @@ public class WalkerCombat {
     private long phaseTwoTicks =
             0;
 
+    private boolean groundPoundAnimating =
+            false;
+
+    private int groundPoundAnimationTick =
+            0;
+
+    private double groundPoundTargetOffset =
+            0.0;
+
+    private int defeatCinematicTick =
+            0;
+
+    /*
+     * ========================================
+     * DEBUG HITBOX VISUALIZATION
+     * ========================================
+     */
+    private boolean debugHitboxesEnabled =
+            false;
+
     private long lastLandingA;
     private long lastLandingB;
     private long lastLandingC;
@@ -184,6 +397,11 @@ public class WalkerCombat {
 
         this.model =
                 model;
+
+        this.plugin =
+                JavaPlugin.getPlugin(
+                        Shifter.class
+                );
 
         bossBar =
                 new WalkerBossBar(
@@ -321,7 +539,28 @@ public class WalkerCombat {
 
         tickCounter++;
 
+        if (phase ==
+                WalkerPhase.DEFEAT_CINEMATIC) {
+
+            tickDefeatCinematic();
+
+            return;
+        }
+
         updateHitboxes();
+
+        /*
+         * Debug visualization refreshes 10 times/second.
+         *
+         * END_ROD is intentionally used instead of DUST
+         * because it is much easier to see through Geyser.
+         */
+        if (debugHitboxesEnabled
+                &&
+                tickCounter % 2L == 0L) {
+
+            renderDebugHitboxes();
+        }
 
         /*
          * Giant leg/structure collisions.
@@ -350,22 +589,29 @@ public class WalkerCombat {
 
             phaseTwoTicks++;
 
-            /*
-             * First ground pound after 5 seconds.
-             */
-            if (phaseTwoTicks == 100) {
+            if (groundPoundAnimating) {
 
-                groundPound();
-            }
+                tickGroundPound();
 
-            /*
-             * Then every 30 seconds after that.
-             */
-            if (phaseTwoTicks > 100
-                    &&
-                    (phaseTwoTicks - 100) % 600 == 0) {
+            } else {
 
-                groundPound();
+                /*
+                 * First ground pound after 5 seconds.
+                 */
+                if (phaseTwoTicks == 100) {
+
+                    groundPound();
+                }
+
+                /*
+                 * Then every 30 seconds after that.
+                 */
+                if (phaseTwoTicks > 100
+                        &&
+                        (phaseTwoTicks - 100) % 600 == 0) {
+
+                    groundPound();
+                }
             }
         }
     }
@@ -447,7 +693,10 @@ public class WalkerCombat {
     ) {
 
         if (phase ==
-                WalkerPhase.DEFEATED) {
+                WalkerPhase.DEFEATED
+                ||
+                phase ==
+                WalkerPhase.DEFEAT_CINEMATIC) {
 
             return;
         }
@@ -639,59 +888,219 @@ public class WalkerCombat {
 
     private void groundPound() {
 
-        WalkerLeg[] legs = {
-                walker.getLegA(),
-                walker.getLegB(),
-                walker.getLegC()
-        };
+        if (phase != WalkerPhase.PHASE_TWO_CORE
+                ||
+                groundPoundAnimating) {
 
-        for (WalkerLeg leg :
-                legs) {
-
-            Location foot =
-                    leg.getCurrentFoot();
-
-            if (foot == null) {
-                continue;
-            }
-
-            smashTerrain(
-                    foot,
-                    GROUND_POUND_RADIUS,
-                    GROUND_POUND_DEPTH
-            );
-
-            crushLivingEntitiesAtFoot(
-                    foot,
-                    GROUND_POUND_RADIUS
-            );
+            return;
         }
 
-        Location center =
-                walker.getRootLocation();
+        Location core =
+                walker.getHeavyCoreLocation();
 
         World world =
-                center.getWorld();
+                core.getWorld();
+
+        int groundY =
+                world.getHighestBlockAt(
+                        core.getBlockX(),
+                        core.getBlockZ()
+                ).getY()
+                        +
+                        1;
+
+        /*
+         * Move the BODY-group BlockDisplays until the
+         * Heavy Core's anchor is on the ground.
+         */
+        groundPoundTargetOffset =
+                groundY
+                        -
+                        core.getY();
+
+        groundPoundAnimationTick =
+                0;
+
+        groundPoundAnimating =
+                true;
 
         world.playSound(
-                center,
+                core,
+                Sound.ENTITY_WARDEN_HEARTBEAT,
+                8.0f,
+                0.6f
+        );
+    }
+
+    private void tickGroundPound() {
+
+        groundPoundAnimationTick++;
+
+        int liftEnd =
+                GROUND_POUND_LIFT_TICKS;
+
+        int slamEnd =
+                liftEnd
+                        +
+                        GROUND_POUND_SLAM_TICKS;
+
+        int recoverEnd =
+                slamEnd
+                        +
+                        GROUND_POUND_RECOVER_TICKS;
+
+        if (groundPoundAnimationTick
+                <=
+                liftEnd) {
+
+            double t =
+                    groundPoundAnimationTick
+                            /
+                            (double) GROUND_POUND_LIFT_TICKS;
+
+            model.setCombatBodyVerticalOffset(
+                    lerp(
+                            0.0,
+                            GROUND_POUND_LIFT_HEIGHT,
+                            smoothStep(t)
+                    )
+            );
+
+            return;
+        }
+
+        if (groundPoundAnimationTick
+                <=
+                slamEnd) {
+
+            double t =
+                    (
+                            groundPoundAnimationTick
+                                    -
+                                    liftEnd
+                    )
+                            /
+                            (double) GROUND_POUND_SLAM_TICKS;
+
+            /*
+             * t^2 accelerates downward: the last two ticks
+             * are dramatically faster than the first two.
+             */
+            double accelerated =
+                    t * t;
+
+            model.setCombatBodyVerticalOffset(
+                    lerp(
+                            GROUND_POUND_LIFT_HEIGHT,
+                            groundPoundTargetOffset,
+                            accelerated
+                    )
+            );
+
+            if (groundPoundAnimationTick
+                    ==
+                    slamEnd) {
+
+                executeGroundPoundImpact();
+            }
+
+            return;
+        }
+
+        if (groundPoundAnimationTick
+                <=
+                recoverEnd) {
+
+            double t =
+                    (
+                            groundPoundAnimationTick
+                                    -
+                                    slamEnd
+                    )
+                            /
+                            (double) GROUND_POUND_RECOVER_TICKS;
+
+            model.setCombatBodyVerticalOffset(
+                    lerp(
+                            groundPoundTargetOffset,
+                            0.0,
+                            smoothStep(t)
+                    )
+            );
+
+            return;
+        }
+
+        model.resetCombatBodyVerticalOffset();
+
+        groundPoundAnimating =
+                false;
+
+        groundPoundAnimationTick =
+                0;
+    }
+
+    private void executeGroundPoundImpact() {
+
+        Location core =
+                walker.getHeavyCoreLocation();
+
+        World world =
+                core.getWorld();
+
+        int groundY =
+                world.getHighestBlockAt(
+                        core.getBlockX(),
+                        core.getBlockZ()
+                ).getY()
+                        +
+                        1;
+
+        Location impact =
+                new Location(
+                        world,
+                        core.getX(),
+                        groundY,
+                        core.getZ()
+                );
+
+        smashTerrain(
+                impact,
+                GROUND_POUND_RADIUS,
+                GROUND_POUND_DEPTH
+        );
+
+        crushLivingEntitiesAtFoot(
+                impact,
+                GROUND_POUND_RADIUS
+        );
+
+        world.playSound(
+                impact,
                 Sound.ENTITY_GENERIC_EXPLODE,
                 10.0f,
-                0.4f
+                0.35f
+        );
+
+        world.playSound(
+                impact,
+                Sound.BLOCK_ANVIL_LAND,
+                10.0f,
+                0.50f
         );
 
         world.spawnParticle(
                 Particle.EXPLOSION_EMITTER,
-                center,
+                impact,
+                10,
                 8,
-                20,
-                4,
-                20,
+                2,
+                8,
                 0
         );
 
         knockbackLivingEntitiesFrom(
-                center,
+                impact,
                 45.0,
                 3.5
         );
@@ -780,10 +1189,35 @@ public class WalkerCombat {
 
     private void defeat() {
 
+        if (phase == WalkerPhase.DEFEAT_CINEMATIC
+                ||
+                phase == WalkerPhase.DEFEATED) {
+
+            return;
+        }
+
         phase =
-                WalkerPhase.DEFEATED;
+                WalkerPhase.DEFEAT_CINEMATIC;
+
+        groundPoundAnimating =
+                false;
+
+        groundPoundAnimationTick =
+                0;
+
+        model.resetCombatBodyVerticalOffset();
+
+        defeatCinematicTick =
+                0;
 
         bossBar.defeated();
+
+        walker.setMovementInput(
+                false,
+                false,
+                false,
+                false
+        );
 
         Location core =
                 walker.getHeavyCoreLocation();
@@ -806,6 +1240,136 @@ public class WalkerCombat {
                         8,
                         0
                 );
+    }
+
+    private void tickDefeatCinematic() {
+
+        defeatCinematicTick++;
+
+        double offset =
+                defeatCinematicTick
+                        *
+                        DEFEAT_ASCENT_PER_TICK;
+
+        model.setCombatBodyVerticalOffset(
+                offset
+        );
+
+        Location visualCore =
+                walker.getHeavyCoreLocation()
+                        .clone()
+                        .add(
+                                0,
+                                offset,
+                                0
+                        );
+
+        World world =
+                visualCore.getWorld();
+
+        world.spawnParticle(
+                Particle.ELECTRIC_SPARK,
+                visualCore,
+                25,
+                6,
+                6,
+                6,
+                0.15
+        );
+
+        if (defeatCinematicTick % 5 == 0) {
+
+            spawnDefeatFirework(
+                    visualCore
+            );
+        }
+
+        if (defeatCinematicTick % 8 == 0) {
+
+            world.spawnParticle(
+                    Particle.EXPLOSION,
+                    visualCore,
+                    4,
+                    5,
+                    5,
+                    5,
+                    0.05
+            );
+
+            world.playSound(
+                    visualCore,
+                    Sound.ENTITY_FIREWORK_ROCKET_BLAST,
+                    6.0f,
+                    0.8f
+            );
+        }
+
+        if (defeatCinematicTick
+                <
+                DEFEAT_ASCENT_TICKS) {
+
+            return;
+        }
+
+        /*
+         * The Shifter vanishes at the top of the ascent.
+         */
+        model.remove();
+
+        bossBar.remove();
+
+        phase =
+                WalkerPhase.DEFEATED;
+
+        /*
+         * ShiftManager now removes the Walker from normal
+         * Shift state and hands the player to FinaleManager.
+         */
+        walker.completeDefeatCinematic();
+    }
+
+    private void spawnDefeatFirework(
+            Location location
+    ) {
+
+        Firework firework =
+                location.getWorld()
+                        .spawn(
+                                location,
+                                Firework.class
+                        );
+
+        FireworkMeta meta =
+                firework.getFireworkMeta();
+
+        meta.clearEffects();
+
+        meta.addEffect(
+                FireworkEffect.builder()
+                        .with(
+                                FireworkEffect.Type.BURST
+                        )
+                        .withColor(
+                                Color.PURPLE,
+                                Color.RED,
+                                Color.WHITE
+                        )
+                        .trail(
+                                true
+                        )
+                        .flicker(
+                                true
+                        )
+                        .build()
+        );
+
+        meta.setPower(
+                0
+        );
+
+        firework.setFireworkMeta(
+                meta
+        );
     }
 
     /*
@@ -1026,9 +1590,18 @@ public class WalkerCombat {
                 continue;
             }
 
+            /*
+             * Use the actual leg segment center as the
+             * explosion/debris origin.
+             */
+            Location impactCenter =
+                    hitbox.getLocation()
+                            .clone();
+
             smashBlocksInsideHitbox(
                     hitbox.getBoundingBox(),
-                    hitbox.getWorld()
+                    hitbox.getWorld(),
+                    impactCenter
             );
         }
     }
@@ -1153,7 +1726,8 @@ public class WalkerCombat {
                     }
 
                     smashBlock(
-                            block
+                            block,
+                            center
                     );
                 }
             }
@@ -1162,7 +1736,8 @@ public class WalkerCombat {
 
     private void smashBlocksInsideHitbox(
             BoundingBox box,
-            World world
+            World world,
+            Location impactCenter
     ) {
 
         double padding =
@@ -1170,44 +1745,32 @@ public class WalkerCombat {
 
         int minX =
                 (int) Math.floor(
-                        box.getMinX()
-                                -
-                                padding
+                        box.getMinX() - padding
                 );
 
         int maxX =
                 (int) Math.floor(
-                        box.getMaxX()
-                                +
-                                padding
+                        box.getMaxX() + padding
                 );
 
         int minY =
                 (int) Math.floor(
-                        box.getMinY()
-                                -
-                                padding
+                        box.getMinY() - padding
                 );
 
         int maxY =
                 (int) Math.floor(
-                        box.getMaxY()
-                                +
-                                padding
+                        box.getMaxY() + padding
                 );
 
         int minZ =
                 (int) Math.floor(
-                        box.getMinZ()
-                                -
-                                padding
+                        box.getMinZ() - padding
                 );
 
         int maxZ =
                 (int) Math.floor(
-                        box.getMaxZ()
-                                +
-                                padding
+                        box.getMaxZ() + padding
                 );
 
         for (int x = minX;
@@ -1243,6 +1806,19 @@ public class WalkerCombat {
                         continue;
                     }
 
+                    /*
+                     * CRITICAL:
+                     *
+                     * Check foot support BEFORE destroying
+                     * anything.
+                     */
+                    if (isProtectedFootSupport(
+                            block
+                    )) {
+
+                        continue;
+                    }
+
                     BoundingBox blockBox =
                             new BoundingBox(
                                     x,
@@ -1261,23 +1837,8 @@ public class WalkerCombat {
                     }
 
                     smashBlock(
-                            block
-                    );
-
-                    /*
-                     * A walking Shifter may destroy structures,
-                     * but never excavate the platform its current
-                     * feet are standing on.
-                     */
-                    if (isProtectedFootSupport(
-                            block
-                    )) {
-
-                        continue;
-                    }
-
-                    smashBlock(
-                            block
+                            block,
+                            impactCenter
                     );
                 }
             }
@@ -1285,11 +1846,22 @@ public class WalkerCombat {
     }
 
     private void smashBlock(
-            Block block
+            Block block,
+            Location impactCenter
     ) {
 
+        if (block == null
+                ||
+                !canSmash(
+                        block.getType()
+                )) {
+
+            return;
+        }
+
         BlockData oldData =
-                block.getBlockData();
+                block.getBlockData()
+                        .clone();
 
         Location center =
                 block.getLocation()
@@ -1302,15 +1874,21 @@ public class WalkerCombat {
         World world =
                 block.getWorld();
 
-        block.setType(
-                Material.AIR,
-                false
+        /*
+         * This performs the actual removal and has
+         * a 45% chance of spawning the same block
+         * as flying debris.
+         */
+        smashBlockWithDebris(
+                block,
+                impactCenter
         );
 
         /*
-         * Don't spawn thousands of particles.
+         * Extra block particles on some destroyed blocks.
          */
-        if (Math.random() <
+        if (Math.random()
+                <
                 0.12) {
 
             world.spawnParticle(
@@ -1394,9 +1972,9 @@ public class WalkerCombat {
                         continue;
                     }
 
-                    block.setType(
-                            Material.AIR,
-                            false
+                    smashBlock(
+                            block,
+                            center
                     );
                 }
             }
@@ -1511,28 +2089,16 @@ public class WalkerCombat {
             }
 
             /*
-             * Players receive the custom death message.
-             */
-            if (entity instanceof Player player) {
-
-                markCrushed(
-                        player
-                );
-            }
-
-            /*
-             * This works for:
+             * Kill through the shared Shifter helper.
              *
-             * players
-             * villagers
-             * mannequins
-             * armor stands
-             * zombies
-             * animals
-             * etc.
+             * This preserves the custom player death
+             * message and safely removes mannequins
+             * without putting them into the invalid
+             * DYING serialization state.
              */
-            entity.setHealth(
-                    0.0
+            killLivingEntityByShifter(
+                    entity,
+                    true
             );
         }
     }
@@ -1543,8 +2109,10 @@ public class WalkerCombat {
     ) {
 
         if (entity == null
-                || entity.isDead()
-                || !entity.isValid()) {
+                ||
+                entity.isDead()
+                ||
+                !entity.isValid()) {
 
             return;
         }
@@ -1554,13 +2122,8 @@ public class WalkerCombat {
          * MANNEQUIN SPECIAL CASE
          * ========================================
          *
-         * Do NOT use setHealth(0) on mannequins.
-         *
-         * On this server/version that puts them into
-         * a DYING pose which Minecraft then cannot
-         * serialize when the chunk saves.
-         *
-         * Remove them directly instead.
+         * Never send a mannequin through the normal
+         * death lifecycle on this server version.
          */
         if (entity instanceof Mannequin mannequin) {
 
@@ -1574,18 +2137,47 @@ public class WalkerCombat {
          * PLAYER
          * ========================================
          */
+        if (entity instanceof Player player) {
 
-        killLivingEntityByShifter(
-                entity,
-                true
-        );
+            /*
+             * ========================================
+             * STORY LIFE ATTRIBUTION
+             * ========================================
+             *
+             * This player is about to die directly to the
+             * Shifter, so tell StoryLifeManager BEFORE
+             * setting their health to zero.
+             */
+            if (plugin.getStoryLifeManager() != null) {
+
+                plugin.getStoryLifeManager()
+                        .markShifterDamage(
+                                player
+                        );
+            }
+
+            /*
+             * Existing custom Shifter death-message
+             * tracking.
+             */
+            if (crushed) {
+
+                markCrushed(
+                        player
+                );
+            }
+
+            player.setHealth(
+                    0.0
+            );
+
+            return;
+        }
 
         /*
          * ========================================
          * OTHER LIVING ENTITIES
          * ========================================
-         *
-         * Villagers, zombies, animals, etc.
          */
         entity.setHealth(
                 0.0
@@ -1736,6 +2328,14 @@ public class WalkerCombat {
          */
         if (entity instanceof Player player) {
 
+
+        if (plugin.getStoryLifeManager() != null) {
+
+            plugin.getStoryLifeManager()
+                    .markShifterDamage(
+                            player
+                    );
+        }
             markFlung(
                     player
             );
@@ -1823,6 +2423,18 @@ public class WalkerCombat {
             );
 
             if (entity instanceof Player player) {
+
+                /*
+                 * This covers Shifter-generated blast/foot
+                 * knockback, including the ground pound.
+                 */
+                if (plugin.getStoryLifeManager() != null) {
+
+                    plugin.getStoryLifeManager()
+                            .markShifterDamage(
+                                    player
+                            );
+                }
 
                 markFlung(
                         player
@@ -2049,6 +2661,49 @@ public class WalkerCombat {
                 );
     }
 
+    private double lerp(
+            double start,
+            double end,
+            double t
+    ) {
+
+        return start
+                +
+                (
+                        end
+                                -
+                                start
+                )
+                        *
+                        t;
+    }
+
+    private double smoothStep(
+            double value
+    ) {
+
+        double t =
+                Math.max(
+                        0.0,
+                        Math.min(
+                                1.0,
+                                value
+                        )
+                );
+
+        return t
+                *
+                t
+                *
+                (
+                        3.0
+                                -
+                                2.0
+                                        *
+                                        t
+                );
+    }
+
     private List<WalkerSegment> getAllSegments() {
 
         List<WalkerSegment> result =
@@ -2107,5 +2762,553 @@ public class WalkerCombat {
         bossBar.remove();
 
         collisionCooldown.clear();
+
+        debugHitboxesEnabled =
+                false;
+    }
+
+    /*
+     * ========================================
+     * DEBUG HITBOX VISUALIZATION
+     * ========================================
+     *
+     * END_ROD lines = actual Interaction bounding boxes.
+     *
+     * FLAME markers = entity origin markers:
+     * - Java BlockDisplay anchor
+     * - Interaction entity location
+     */
+
+    private void renderDebugHitboxes() {
+
+        if (!debugHitboxesEnabled) {
+            return;
+        }
+
+        for (WalkerSegment segment :
+                getAllSegments()) {
+
+            if (segment.isDestroyed()) {
+                continue;
+            }
+
+            Interaction hitbox =
+                    segment.getHitbox();
+
+            if (hitbox == null
+                    ||
+                    hitbox.isDead()
+                    ||
+                    !hitbox.isValid()) {
+
+                continue;
+            }
+
+            /*
+             * Actual attackable Interaction bounding box.
+             */
+            drawBoundingBox(
+                    hitbox.getWorld(),
+                    hitbox.getBoundingBox()
+            );
+
+            /*
+             * Exact Java BlockDisplay entity anchor.
+             */
+            drawMarker(
+                    segment.getModelPart()
+                            .getDisplayAnchorLocation()
+            );
+
+            /*
+             * Exact Interaction entity location.
+             */
+            drawMarker(
+                    hitbox.getLocation()
+            );
+        }
+    }
+
+    private void drawBoundingBox(
+            World world,
+            BoundingBox box
+    ) {
+
+        double minX =
+                box.getMinX();
+
+        double maxX =
+                box.getMaxX();
+
+        double minY =
+                box.getMinY();
+
+        double maxY =
+                box.getMaxY();
+
+        double minZ =
+                box.getMinZ();
+
+        double maxZ =
+                box.getMaxZ();
+
+        /*
+         * Bottom rectangle.
+         */
+        drawParticleLine(
+                world,
+                minX, minY, minZ,
+                maxX, minY, minZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, minY, minZ,
+                maxX, minY, maxZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, minY, maxZ,
+                minX, minY, maxZ
+        );
+
+        drawParticleLine(
+                world,
+                minX, minY, maxZ,
+                minX, minY, minZ
+        );
+
+        /*
+         * Top rectangle.
+         */
+        drawParticleLine(
+                world,
+                minX, maxY, minZ,
+                maxX, maxY, minZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, maxY, minZ,
+                maxX, maxY, maxZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, maxY, maxZ,
+                minX, maxY, maxZ
+        );
+
+        drawParticleLine(
+                world,
+                minX, maxY, maxZ,
+                minX, maxY, minZ
+        );
+
+        /*
+         * Vertical edges.
+         */
+        drawParticleLine(
+                world,
+                minX, minY, minZ,
+                minX, maxY, minZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, minY, minZ,
+                maxX, maxY, minZ
+        );
+
+        drawParticleLine(
+                world,
+                maxX, minY, maxZ,
+                maxX, maxY, maxZ
+        );
+
+        drawParticleLine(
+                world,
+                minX, minY, maxZ,
+                minX, maxY, maxZ
+        );
+    }
+
+    private void drawParticleLine(
+            World world,
+            double startX,
+            double startY,
+            double startZ,
+            double endX,
+            double endY,
+            double endZ
+    ) {
+
+        Vector start =
+                new Vector(
+                        startX,
+                        startY,
+                        startZ
+                );
+
+        Vector end =
+                new Vector(
+                        endX,
+                        endY,
+                        endZ
+                );
+
+        Vector difference =
+                end.clone()
+                        .subtract(
+                                start
+                        );
+
+        double length =
+                difference.length();
+
+        /*
+         * Dense enough to read as an actual wireframe,
+         * without flooding the client every tick.
+         */
+        int steps =
+                Math.max(
+                        1,
+                        (int) Math.ceil(
+                                length / 0.75
+                        )
+                );
+
+        for (int i = 0;
+             i <= steps;
+             i++) {
+
+            double t =
+                    i
+                            /
+                            (double) steps;
+
+            Vector point =
+                    start.clone()
+                            .add(
+                                    difference.clone()
+                                            .multiply(
+                                                    t
+                                            )
+                            );
+
+            world.spawnParticle(
+                    Particle.END_ROD,
+                    point.getX(),
+                    point.getY(),
+                    point.getZ(),
+                    1,
+                    0,
+                    0,
+                    0,
+                    0
+            );
+        }
+    }
+
+    private void drawMarker(
+            Location location
+    ) {
+
+        if (location == null
+                ||
+                location.getWorld() == null) {
+
+            return;
+        }
+
+        World world =
+                location.getWorld();
+
+        double radius =
+                0.75;
+
+        /*
+         * A small flame cluster centered around the
+         * exact entity origin.
+         */
+        world.spawnParticle(
+                Particle.FLAME,
+                location,
+                6,
+                radius,
+                radius,
+                radius,
+                0.01
+        );
+    }
+
+    /*
+     * ========================================
+     * DEBUG / TEST CONTROLS
+     * ========================================
+     *
+     * These deliberately use the REAL combat paths.
+     *
+     * We do not simply set:
+     *
+     *     phase = PHASE_TWO_CORE
+     *
+     * because that would skip leg destruction,
+     * model updates, boss bars, Phase 2 setup, etc.
+     */
+
+    public boolean debugToggleHitboxes(
+            Player viewer
+    ) {
+
+        debugHitboxesEnabled =
+                !debugHitboxesEnabled;
+
+        System.out.println(
+                "[Shifter] DEBUG HITBOXES = "
+                        + debugHitboxesEnabled
+                        + " requested by "
+                        + viewer.getName()
+        );
+
+        return debugHitboxesEnabled;
+    }
+
+    public boolean areDebugHitboxesEnabled() {
+
+        return debugHitboxesEnabled;
+    }
+
+    public List<String> getDebugStatus() {
+
+        List<String> lines = new ArrayList<>();
+
+        lines.add("§6§lSHIFTER DEBUG");
+        lines.add("§7Phase: §f" + phase);
+        lines.add("§7Phase 2 ticks: §f" + phaseTwoTicks);
+
+        List<Integer> legIndexes =
+                legSegments.stream()
+                        .map(WalkerSegment::getLegIndex)
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        for (int i = 0; i < legIndexes.size(); i++) {
+
+            int internalIndex = legIndexes.get(i);
+
+            int alive = 0;
+            double health = 0.0;
+            double maxHealth = 0.0;
+
+            for (WalkerSegment segment : legSegments) {
+
+                if (segment.getLegIndex() != internalIndex) {
+                    continue;
+                }
+
+                if (!segment.isDestroyed()) {
+                    alive++;
+                }
+
+                health += segment.getHealth();
+                maxHealth += segment.getMaxHealth();
+            }
+
+            lines.add(
+                    "§7Leg " + (i + 1)
+                            + ": §f"
+                            + alive
+                            + "/5 segments §8("
+                            + (int) health
+                            + "/"
+                            + (int) maxHealth
+                            + " HP)"
+            );
+        }
+
+        if (coreSegment != null) {
+
+            lines.add(
+                    "§7Core: §f"
+                            + (int) coreSegment.getHealth()
+                            + "/"
+                            + (int) coreSegment.getMaxHealth()
+                            + " HP"
+            );
+        }
+
+        return lines;
+    }
+
+    public int debugDestroyLeg(int displayLeg) {
+
+        if (phase != WalkerPhase.PHASE_ONE_LEGS) {
+            return 0;
+        }
+
+        List<Integer> legIndexes =
+                legSegments.stream()
+                        .map(WalkerSegment::getLegIndex)
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        if (displayLeg < 1 || displayLeg > legIndexes.size()) {
+            return 0;
+        }
+
+        int internalIndex =
+                legIndexes.get(displayLeg - 1);
+
+        int destroyed = 0;
+
+        for (WalkerSegment segment :
+                new ArrayList<>(legSegments)) {
+
+            if (segment.getLegIndex() != internalIndex) {
+                continue;
+            }
+
+            if (segment.isDestroyed()) {
+                continue;
+            }
+
+            debugDestroySegment(segment);
+            destroyed++;
+        }
+
+        updateBossBar();
+
+        return destroyed;
+    }
+
+    public int debugEnterPhaseTwo() {
+
+        if (phase != WalkerPhase.PHASE_ONE_LEGS) {
+            return 0;
+        }
+
+        int destroyed = 0;
+
+        for (WalkerSegment segment :
+                new ArrayList<>(legSegments)) {
+
+            if (segment.isDestroyed()) {
+                continue;
+            }
+
+            debugDestroySegment(segment);
+            destroyed++;
+        }
+
+        if (phase == WalkerPhase.PHASE_ONE_LEGS
+                && areAllLegsDestroyed()) {
+
+            beginPhaseTwo();
+        }
+
+        updateBossBar();
+
+        return destroyed;
+    }
+
+    public boolean debugGroundPound() {
+
+        if (phase != WalkerPhase.PHASE_TWO_CORE) {
+            return false;
+        }
+
+        groundPound();
+        return true;
+    }
+
+    public double debugSetCoreHealth(double targetHealth) {
+
+        if (phase != WalkerPhase.PHASE_TWO_CORE) {
+            return -1.0;
+        }
+
+        if (coreSegment == null || coreSegment.isDestroyed()) {
+            return -1.0;
+        }
+
+        if (targetHealth <= 0.0) {
+            debugKillCore();
+            return 0.0;
+        }
+
+        targetHealth =
+                Math.min(
+                        targetHealth,
+                        coreSegment.getMaxHealth()
+                );
+
+        double current =
+                coreSegment.getHealth();
+
+        /*
+         * Debug command only lowers health.
+         */
+        if (targetHealth >= current) {
+            return current;
+        }
+
+        coreSegment.damage(
+                current - targetHealth
+        );
+
+        if (coreSegment.isDestroyed()) {
+            onSegmentDestroyed(coreSegment);
+        }
+
+        updateBossBar();
+
+        return coreSegment.getHealth();
+    }
+
+    public boolean debugKillCore() {
+
+        if (phase != WalkerPhase.PHASE_TWO_CORE) {
+            return false;
+        }
+
+        if (coreSegment == null || coreSegment.isDestroyed()) {
+            return false;
+        }
+
+        debugDestroySegment(coreSegment);
+
+        updateBossBar();
+
+        return true;
+    }
+
+    public void debugDefeat() {
+
+        if (phase == WalkerPhase.DEFEATED) {
+            return;
+        }
+
+        defeat();
+    }
+
+    private void debugDestroySegment(
+            WalkerSegment segment
+    ) {
+
+        if (segment == null || segment.isDestroyed()) {
+            return;
+        }
+
+        segment.damage(
+                segment.getMaxHealth() + 1.0
+        );
+
+        if (segment.isDestroyed()) {
+            onSegmentDestroyed(segment);
+        }
     }
 }

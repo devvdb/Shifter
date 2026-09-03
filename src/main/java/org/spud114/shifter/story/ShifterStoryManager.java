@@ -6,26 +6,23 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class ShifterStoryManager {
 
     private static final String CONFIG_PATH =
             "story.roles";
 
-    /*
-     * For now, this is the protected Story Master.
-     */
     private static final String STORY_MASTER_NAME =
             "mrSpud114_";
 
     private final JavaPlugin plugin;
 
-    /*
-     * Only special roles need to be persisted.
-     *
-     * Everyone else automatically becomes a Survivor.
-     */
     private final Map<UUID, ShifterRole> roles =
             new HashMap<>();
 
@@ -44,6 +41,11 @@ public class ShifterStoryManager {
      * STORY MASTER
      * ========================================
      */
+
+    public String getStoryMasterName() {
+
+        return STORY_MASTER_NAME;
+    }
 
     public boolean isStoryMaster(
             Player player
@@ -84,6 +86,54 @@ public class ShifterStoryManager {
 
     /*
      * ========================================
+     * GENERIC ROLE
+     * ========================================
+     */
+
+    private void setUniqueRole(
+            UUID playerId,
+            ShifterRole role
+    ) {
+
+        if (playerId == null
+                ||
+                role == null
+                ||
+                isStoryMaster(
+                        playerId
+                )) {
+
+            return;
+        }
+
+        /*
+         * Only one player may hold each special role.
+         */
+        roles.entrySet()
+                .removeIf(
+                        entry ->
+                                entry.getValue()
+                                        ==
+                                        role
+                );
+
+        /*
+         * A player only holds ONE special role.
+         */
+        roles.remove(
+                playerId
+        );
+
+        roles.put(
+                playerId,
+                role
+        );
+
+        save();
+    }
+
+    /*
+     * ========================================
      * MATRIX BEARER
      * ========================================
      */
@@ -92,64 +142,9 @@ public class ShifterStoryManager {
             UUID playerId
     ) {
 
-        if (playerId == null) {
-            return;
-        }
-
-        /*
-         * Story Master can never become Matrix Bearer.
-         */
-        if (isStoryMaster(
-                playerId
-        )) {
-
-            return;
-        }
-
-        /*
-         * Only one Matrix Bearer at a time.
-         */
-        roles.entrySet()
-                .removeIf(
-                        entry ->
-                                entry.getValue()
-                                        ==
-                                        ShifterRole.MATRIX_BEARER
-                );
-
-        roles.put(
+        setUniqueRole(
                 playerId,
                 ShifterRole.MATRIX_BEARER
-        );
-
-        save();
-    }
-
-    public void removeRole(
-            UUID playerId
-    ) {
-
-        if (playerId == null) {
-            return;
-        }
-
-        roles.remove(
-                playerId
-        );
-
-        save();
-    }
-
-    public ShifterRole getRole(
-            UUID playerId
-    ) {
-
-        if (playerId == null) {
-            return null;
-        }
-
-        return roles.get(
-                playerId
         );
     }
 
@@ -157,13 +152,11 @@ public class ShifterStoryManager {
             Player player
     ) {
 
-        if (player == null) {
-            return false;
-        }
-
-        return isMatrixBearer(
-                player.getUniqueId()
-        );
+        return player != null
+                &&
+                isMatrixBearer(
+                        player.getUniqueId()
+                );
     }
 
     public boolean isMatrixBearer(
@@ -179,18 +172,9 @@ public class ShifterStoryManager {
 
     public UUID getMatrixBearerId() {
 
-        for (Map.Entry<UUID, ShifterRole> entry :
-                roles.entrySet()) {
-
-            if (entry.getValue()
-                    ==
-                    ShifterRole.MATRIX_BEARER) {
-
-                return entry.getKey();
-            }
-        }
-
-        return null;
+        return findRoleHolder(
+                ShifterRole.MATRIX_BEARER
+        );
     }
 
     public Player getOnlineMatrixBearer() {
@@ -209,14 +193,167 @@ public class ShifterStoryManager {
 
     /*
      * ========================================
+     * SNIPER
+     * ========================================
+     */
+
+    public void setSniper(
+            UUID playerId
+    ) {
+
+        setUniqueRole(
+                playerId,
+                ShifterRole.SNIPER
+        );
+    }
+
+    public boolean isSniper(
+            Player player
+    ) {
+
+        return player != null
+                &&
+                getRole(
+                        player.getUniqueId()
+                )
+                        ==
+                        ShifterRole.SNIPER;
+    }
+
+    public UUID getSniperId() {
+
+        return findRoleHolder(
+                ShifterRole.SNIPER
+        );
+    }
+
+    public Player getOnlineSniper() {
+
+        UUID id =
+                getSniperId();
+
+        return id == null
+                ?
+                null
+                :
+                Bukkit.getPlayer(
+                        id
+                );
+    }
+
+    /*
+     * ========================================
+     * TECHNICIAN
+     * ========================================
+     */
+
+    public void setTechnician(
+            UUID playerId
+    ) {
+
+        setUniqueRole(
+                playerId,
+                ShifterRole.TECHNICIAN
+        );
+    }
+
+    public boolean isTechnician(
+            Player player
+    ) {
+
+        return player != null
+                &&
+                getRole(
+                        player.getUniqueId()
+                )
+                        ==
+                        ShifterRole.TECHNICIAN;
+    }
+
+    public UUID getTechnicianId() {
+
+        return findRoleHolder(
+                ShifterRole.TECHNICIAN
+        );
+    }
+
+    public Player getOnlineTechnician() {
+
+        UUID id =
+                getTechnicianId();
+
+        return id == null
+                ?
+                null
+                :
+                Bukkit.getPlayer(
+                        id
+                );
+    }
+
+    private UUID findRoleHolder(
+            ShifterRole role
+    ) {
+
+        for (Map.Entry<UUID, ShifterRole> entry :
+                roles.entrySet()) {
+
+            if (entry.getValue()
+                    ==
+                    role) {
+
+                return entry.getKey();
+            }
+        }
+
+        return null;
+    }
+
+    /*
+     * ========================================
+     * REMOVE
+     * ========================================
+     */
+
+    public void removeRole(
+            UUID playerId
+    ) {
+
+        if (playerId == null) {
+            return;
+        }
+
+        roles.remove(
+                playerId
+        );
+
+        save();
+    }
+
+    public void clearAllRoles() {
+
+        roles.clear();
+
+        save();
+    }
+
+    public ShifterRole getRole(
+            UUID playerId
+    ) {
+
+        if (playerId == null) {
+            return null;
+        }
+
+        return roles.get(
+                playerId
+        );
+    }
+
+    /*
+     * ========================================
      * SURVIVOR
      * ========================================
-     *
-     * Survivor means:
-     *
-     * - online player
-     * - not Story Master
-     * - not Matrix Bearer
      */
 
     public boolean isSurvivor(
@@ -234,21 +371,16 @@ public class ShifterStoryManager {
             return false;
         }
 
-        if (isMatrixBearer(
-                player
-        )) {
-
-            return false;
-        }
-
-        return true;
+        /*
+         * Any stored special role means this player
+         * is NOT a regular Survivor.
+         */
+        return getRole(
+                player.getUniqueId()
+        )
+                ==
+                null;
     }
-
-    /*
-     * ========================================
-     * ONLINE SURVIVORS
-     * ========================================
-     */
 
     public List<Player> getOnlineSurvivors() {
 
@@ -273,12 +405,8 @@ public class ShifterStoryManager {
 
     /*
      * ========================================
-     * ALL STORY PARTICIPANTS
+     * ALL PARTICIPANTS EXCEPT STORY MASTER
      * ========================================
-     *
-     * Matrix Bearer + Survivors.
-     *
-     * Story Master is excluded.
      */
 
     public List<Player> getOnlineParticipants() {
@@ -286,27 +414,15 @@ public class ShifterStoryManager {
         List<Player> participants =
                 new ArrayList<>();
 
-        Player bearer =
-                getOnlineMatrixBearer();
+        for (Player player :
+                Bukkit.getOnlinePlayers()) {
 
-        if (bearer != null
-                &&
-                bearer.isOnline()) {
-
-            participants.add(
-                    bearer
-            );
-        }
-
-        for (Player survivor :
-                getOnlineSurvivors()) {
-
-            if (!participants.contains(
-                    survivor
+            if (!isStoryMaster(
+                    player
             )) {
 
                 participants.add(
-                        survivor
+                        player
                 );
             }
         }
@@ -337,6 +453,7 @@ public class ShifterStoryManager {
                 );
 
         if (online != null) {
+
             return online.getName();
         }
 
@@ -346,7 +463,8 @@ public class ShifterStoryManager {
                 );
 
         if (offline.getName()
-                != null) {
+                !=
+                null) {
 
             return offline.getName();
         }
@@ -434,16 +552,13 @@ public class ShifterStoryManager {
         for (Map.Entry<UUID, ShifterRole> entry :
                 roles.entrySet()) {
 
-            String path =
-                    CONFIG_PATH
-                            +
-                            "."
-                            +
-                            entry.getKey();
-
             plugin.getConfig()
                     .set(
-                            path,
+                            CONFIG_PATH
+                                    +
+                                    "."
+                                    +
+                                    entry.getKey(),
                             entry.getValue()
                                     .name()
                     );

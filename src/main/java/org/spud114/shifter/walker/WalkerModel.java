@@ -158,6 +158,13 @@ public class WalkerModel {
                     core;
         }
 
+        public Location getDisplayAnchorLocation() {
+
+            return part.display
+                    .getLocation()
+                    .clone();
+        }
+
         public Location getLocation() {
 
             Location anchor =
@@ -324,6 +331,16 @@ public class WalkerModel {
 
     private final List<CombatPart> combatParts =
             new ArrayList<>();
+
+    /*
+     * Temporary Y offset applied to BODY-group parts only.
+     *
+     * Phase 2 uses this for the rapid ground-pound slam,
+     * and the defeat cinematic uses it to launch the
+     * remaining body/core into the sky.
+     */
+    private double combatBodyVerticalOffset =
+            0.0;
 
     public WalkerModel(
             Walker walker,
@@ -1165,7 +1182,17 @@ public class WalkerModel {
 
                                     rotatedTranslation.y
                                             +
-                                            articulatedOffset.getY(),
+                                            articulatedOffset.getY()
+                                            +
+                                            (
+                                                    part.group
+                                                            ==
+                                                            PartGroup.BODY
+                                                            ?
+                                                            combatBodyVerticalOffset
+                                                            :
+                                                            0.0
+                                            ),
 
                                     rotatedTranslation.z
                                             +
@@ -1385,6 +1412,31 @@ public class WalkerModel {
             case BODY ->
                     -1;
         };
+    }
+
+    /*
+     * ========================================
+     * COMBAT / CINEMATIC BODY OFFSET
+     * ========================================
+     */
+
+    public void setCombatBodyVerticalOffset(
+            double offset
+    ) {
+
+        this.combatBodyVerticalOffset =
+                offset;
+    }
+
+    public double getCombatBodyVerticalOffset() {
+
+        return combatBodyVerticalOffset;
+    }
+
+    public void resetCombatBodyVerticalOffset() {
+
+        combatBodyVerticalOffset =
+                0.0;
     }
 
     /*

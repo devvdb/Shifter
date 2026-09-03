@@ -92,9 +92,17 @@ public class WalkerSegment {
                 true;
 
         /*
-         * Destroy visual BlockDisplay.
+         * Leg visuals disappear immediately when their
+         * individual segment reaches 0 HP.
+         *
+         * The CORE is different: keep its BlockDisplay alive
+         * so WalkerCombat can animate it during the defeat
+         * cinematic. The cinematic removes it later.
          */
-        modelPart.removeVisual();
+        if (type == Type.LEG) {
+
+            modelPart.removeVisual();
+        }
 
         /*
          * Destroy invisible Interaction hitbox.

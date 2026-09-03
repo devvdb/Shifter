@@ -9,7 +9,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
+import org.spud114.shifter.story.FinaleManager;
 import org.spud114.shifter.walker.Walker;
+import org.spud114.shifter.walker.combat.WalkerPhase;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -43,6 +45,8 @@ public class ShiftManager {
 
     private final Shifter plugin;
 
+    private FinaleManager finaleManager;
+
     private final Map<UUID, Walker> walkers =
             new HashMap<>();
 
@@ -67,6 +71,14 @@ public class ShiftManager {
 
         this.plugin =
                 plugin;
+    }
+
+    public void setFinaleManager(
+            FinaleManager finaleManager
+    ) {
+
+        this.finaleManager =
+                finaleManager;
     }
 
     /*
@@ -113,13 +125,35 @@ public class ShiftManager {
          */
         Walker walker =
                 new Walker(
-                        player
+                        player,
+                        () -> beginFinale(
+                                player
+                        )
                 );
 
         walkers.put(
                 uuid,
                 walker
         );
+
+        /*
+         * ========================================
+         * FIRST STORY-MASTER SHIFT
+         * ========================================
+         */
+
+        if (plugin.getStoryManager() != null
+                &&
+                plugin.getStoryManager()
+                        .isStoryMaster(
+                                player
+                        )
+                &&
+                plugin.getMatrixManager() != null) {
+
+            plugin.getMatrixManager()
+                    .onStoryMasterFirstShift();
+        }
 
         remainingShiftTicks.put(
                 uuid,
@@ -191,6 +225,40 @@ public class ShiftManager {
             }
 
             walker.tick();
+
+            /*
+             * The defeat cinematic can finish inside
+             * walker.tick(), which removes the Walker from
+             * normal Shift state and starts the finale.
+             */
+            if (!walkers.containsKey(
+                    uuid
+            )) {
+
+                continue;
+            }
+
+            WalkerPhase combatPhase =
+                    walker.getCombat()
+                            .getPhase();
+
+            /*
+             * Phase 2 has NO Shift-energy timeout.
+             */
+            if (combatPhase == WalkerPhase.PHASE_TWO_CORE
+                    ||
+                    combatPhase == WalkerPhase.DEFEAT_CINEMATIC) {
+
+                remainingShiftTicks.remove(
+                        uuid
+                );
+
+                removeEnergyBar(
+                        uuid
+                );
+
+                continue;
+            }
 
             long remaining =
                     remainingShiftTicks.getOrDefault(
@@ -579,6 +647,23 @@ public class ShiftManager {
             return;
         }
 
+        if (walker.getCombat()
+                .getPhase()
+                ==
+                WalkerPhase.DEFEAT_CINEMATIC) {
+
+            player.sendMessage(
+                    "§cThe Shifter is already collapsing."
+            );
+
+            walkers.put(
+                    uuid,
+                    walker
+            );
+
+            return;
+        }
+
         remainingShiftTicks.remove(
                 uuid
         );
@@ -677,12 +762,133 @@ public class ShiftManager {
         );
     }
 
+    /*
+     * ========================================
+     * SHIFTER DEFEAT -> HEROBRINE FINALE
+     * ========================================
+     */
+
+    private void beginFinale(
+            Player player
+    ) {
+
+        UUID uuid =
+                player.getUniqueId();
+
+        Walker walker =
+                walkers.remove(
+                        uuid
+                );
+
+        if (walker == null) {
+            return;
+        }
+
+        float originalWalkSpeed =
+                walker.getOriginalWalkSpeed();
+
+        remainingShiftTicks.remove(
+                uuid
+        );
+
+        removeEnergyBar(
+                uuid
+        );
+
+        /*
+         * Clean the Walker without restoring normal player
+         * movement. FinaleManager owns that transition.
+         */
+        walker.finishForFinale();
+
+        player.removePotionEffect(
+                PotionEffectType.INVISIBILITY
+        );
+
+        player.setWalkSpeed(
+                0.0f
+        );
+
+        player.setGravity(
+                true
+        );
+
+        player.addPotionEffect(
+                new PotionEffect(
+                        PotionEffectType.SLOW_FALLING,
+                        20 * 60 * 10,
+                        0,
+                        false,
+                        false,
+                        true
+                )
+        );
+
+        Vector velocity =
+                player.getVelocity();
+
+        velocity.setX(
+                0.0
+        );
+
+        velocity.setY(
+                -0.08
+        );
+
+        velocity.setZ(
+                0.0
+        );
+
+        player.setVelocity(
+                velocity
+        );
+
+        player.setFallDistance(
+                0
+        );
+
+        if (finaleManager != null) {
+
+            finaleManager.startFinale(
+                    player,
+                    originalWalkSpeed
+            );
+
+        } else {
+
+            /*
+             * Failsafe: never leave the player permanently
+             * locked if FinaleManager was not installed.
+             */
+            player.removePotionEffect(
+                    PotionEffectType.SLOW_FALLING
+            );
+
+            player.setWalkSpeed(
+                    originalWalkSpeed
+            );
+        }
+    }
+
     boolean canShift(
             Player player
     ) {
 
         UUID uuid =
                 player.getUniqueId();
+
+        if (finaleManager != null
+                &&
+                finaleManager.isLocked(
+                        player
+                )) {
+
+            player.sendMessage(
+                    "§cYou cannot Shift during the finale."
+            );
+
+            return false;
+        }
 
         long exhaustionTicks =
                 remainingExhaustionTicks
@@ -771,6 +977,13 @@ public class ShiftManager {
     public void handleQuit(
             Player player
     ) {
+
+        if (finaleManager != null) {
+
+            finaleManager.handleQuit(
+                    player
+            );
+        }
 
         UUID uuid =
                 player.getUniqueId();

@@ -76,6 +76,12 @@ public class Walker {
 
     private final WalkerCombat combat;
 
+    /*
+     * Called after the core-death cinematic has finished
+     * and the visual Shifter has disappeared.
+     */
+    private final Runnable defeatCompleteCallback;
+
     private int nextLegIndex =
             0;
 
@@ -103,8 +109,28 @@ public class Walker {
             Player player
     ) {
 
+        this(
+                player,
+                () -> {
+                }
+        );
+    }
+
+    public Walker(
+            Player player,
+            Runnable defeatCompleteCallback
+    ) {
+
         this.player =
                 player;
+
+        this.defeatCompleteCallback =
+                defeatCompleteCallback != null
+                        ?
+                        defeatCompleteCallback
+                        :
+                        () -> {
+                        };
 
         originalWalkSpeed =
                 player.getWalkSpeed();
@@ -296,6 +322,49 @@ public class Walker {
     public void tick() {
 
         if (!player.isOnline()) {
+            return;
+        }
+
+        /*
+         * During the defeat cinematic the Shifter no longer
+         * accepts movement/gait input. We only keep updating
+         * the model so WalkerCombat's cinematic Y-offset can
+         * animate the body/core.
+         */
+        if (combat.getPhase()
+                ==
+                org.spud114.shifter.walker.combat.WalkerPhase.DEFEAT_CINEMATIC) {
+
+            forward =
+                    false;
+            backward =
+                    false;
+            left =
+                    false;
+            right =
+                    false;
+
+            updateModel();
+
+            combat.tick();
+
+            if (combat.getPhase()
+                    !=
+                    org.spud114.shifter.walker.combat.WalkerPhase.DEFEATED) {
+
+                updatePlayerPosition(
+                        new Vector(),
+                        0.0
+                );
+            }
+
+            return;
+        }
+
+        if (combat.getPhase()
+                ==
+                org.spud114.shifter.walker.combat.WalkerPhase.DEFEATED) {
+
             return;
         }
 
@@ -932,6 +1001,41 @@ public class Walker {
     public double getModelYawDegrees() {
 
         return modelYawDegrees;
+    }
+
+    public float getOriginalWalkSpeed() {
+
+        return originalWalkSpeed;
+    }
+
+    /*
+     * Called by WalkerCombat after the visual defeat
+     * cinematic is complete.
+     */
+    public void completeDefeatCinematic() {
+
+        defeatCompleteCallback.run();
+    }
+
+    /*
+     * Cleanup used when transitioning into the Herobrine
+     * finale. Unlike normal remove(), this deliberately
+     * does NOT restore movement/gravity because FinaleManager
+     * owns the player until Herobrine is defeated.
+     */
+    public void finishForFinale() {
+
+        forward =
+                false;
+        backward =
+                false;
+        left =
+                false;
+        right =
+                false;
+
+        combat.remove();
+        model.remove();
     }
 
     /*

@@ -1,20 +1,24 @@
 package org.spud114.shifter.story;
 
-import org.bukkit.ChatColor;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
+import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class TeleportationMatrixManager {
+public class TeleportationMatrixManager
+        implements Listener {
 
     /*
      * ========================================
@@ -25,14 +29,25 @@ public class TeleportationMatrixManager {
     private static final int MAX_USES =
             2;
 
-    private static final double X_TELEPORT_DISTANCE =
-            -1000.0;
+    private static final String CONFIG_DESTINATION_BASE =
+            "story.matrix.destinations.";
+
+    private final NamespacedKey destinationSetterKey;
+
+    private static final String CONFIG_UNLOCKED_BY_FIRST_SHIFT =
+            "story.matrix.unlocked-by-first-shift";
+
+    private static final String CONFIG_COMPASS_ONE_ISSUED =
+            "story.matrix.compass-one-issued";
+
+    private static final String CONFIG_TIMER_REVEALED =
+            "story.matrix.timer-revealed";
 
     /*
      * 5 REAL-WORLD DAYS
      */
-    private static final long FIVE_DAYS_MILLIS =
-            5L
+    private static final long SEVEN_DAYS_MILLIS =
+            7L
                     * 24L
                     * 60L
                     * 60L
@@ -45,8 +60,11 @@ public class TeleportationMatrixManager {
             "story.matrix.compass-unlock-at";
 
     private final JavaPlugin plugin;
+    private long countdownTick =
+            0L;
 
     private final ShifterStoryManager storyManager;
+    private StoryCompassManager compassManager;
 
     /*
      * Item tags.
@@ -54,6 +72,331 @@ public class TeleportationMatrixManager {
     private final NamespacedKey matrixKey;
 
     private final NamespacedKey usesKey;
+
+    public boolean isUnlockedByFirstShift() {
+
+        return plugin.getConfig()
+                .getBoolean(
+                        CONFIG_UNLOCKED_BY_FIRST_SHIFT,
+                        false
+                );
+    }
+
+    public void setCompassManager(
+            StoryCompassManager compassManager
+    ) {
+
+        this.compassManager =
+                compassManager;
+    }
+
+    @EventHandler
+    public void onDestinationSetterUse(
+            PlayerInteractEvent event
+    ) {
+
+        if (event.getHand()
+                !=
+                EquipmentSlot.HAND) {
+
+            return;
+        }
+
+        if (event.getAction()
+                !=
+                Action.RIGHT_CLICK_BLOCK) {
+
+            return;
+        }
+
+        ItemStack item =
+                event.getItem();
+
+        if (item == null
+                ||
+                item.getType()
+                        !=
+                        Material.STICK) {
+
+            return;
+        }
+
+        ItemMeta meta =
+                item.getItemMeta();
+
+        if (meta == null) {
+            return;
+        }
+
+        Integer useNumber =
+                meta.getPersistentDataContainer()
+                        .get(
+                                destinationSetterKey,
+                                PersistentDataType.INTEGER
+                        );
+
+        if (useNumber == null
+                ||
+                useNumber < 1
+                ||
+                useNumber > 2) {
+
+            return;
+        }
+
+        event.setCancelled(
+                true
+        );
+
+        if (event.getClickedBlock()
+                ==
+                null) {
+
+            return;
+        }
+
+        /*
+         * Put the destination at the CENTER of the block
+         * you clicked, standing on top of it.
+         */
+        Location destination =
+                event.getClickedBlock()
+                        .getLocation()
+                        .add(
+                                0.5,
+                                1.0,
+                                0.5
+                        );
+
+        destination.setYaw(
+                event.getPlayer()
+                        .getLocation()
+                        .getYaw()
+        );
+
+        destination.setPitch(
+                event.getPlayer()
+                        .getLocation()
+                        .getPitch()
+        );
+
+        saveDestination(
+                useNumber,
+                destination
+        );
+
+        event.getPlayer()
+                .sendMessage(
+                        ChatColor.GREEN
+                                +
+                                "Matrix destination "
+                                +
+                                useNumber
+                                +
+                                " set to "
+                                +
+                                formatLocation(
+                                        destination
+                                )
+                );
+
+        /*
+         * Consume the setup stick after successful use.
+         */
+        item.setAmount(
+                0
+        );
+    }
+
+    private void saveDestination(
+            int useNumber,
+            Location location
+    ) {
+
+        String base =
+                CONFIG_DESTINATION_BASE
+                        +
+                        useNumber;
+
+        plugin.getConfig()
+                .set(
+                        base + ".world",
+                        location.getWorld()
+                                .getName()
+                );
+
+        plugin.getConfig()
+                .set(
+                        base + ".x",
+                        location.getX()
+                );
+
+        plugin.getConfig()
+                .set(
+                        base + ".y",
+                        location.getY()
+                );
+
+        plugin.getConfig()
+                .set(
+                        base + ".z",
+                        location.getZ()
+                );
+
+        plugin.getConfig()
+                .set(
+                        base + ".yaw",
+                        location.getYaw()
+                );
+
+        plugin.getConfig()
+                .set(
+                        base + ".pitch",
+                        location.getPitch()
+                );
+
+        plugin.saveConfig();
+    }
+
+    private Location getDestination(
+            int useNumber
+    ) {
+
+        String base =
+                CONFIG_DESTINATION_BASE
+                        +
+                        useNumber;
+
+        String worldName =
+                plugin.getConfig()
+                        .getString(
+                                base + ".world"
+                        );
+
+        if (worldName == null) {
+            return null;
+        }
+
+        org.bukkit.World world =
+                org.bukkit.Bukkit.getWorld(
+                        worldName
+                );
+
+        if (world == null) {
+            return null;
+        }
+
+        if (!plugin.getConfig()
+                .contains(
+                        base + ".x"
+                )) {
+
+            return null;
+        }
+
+        return new Location(
+                world,
+                plugin.getConfig()
+                        .getDouble(
+                                base + ".x"
+                        ),
+                plugin.getConfig()
+                        .getDouble(
+                                base + ".y"
+                        ),
+                plugin.getConfig()
+                        .getDouble(
+                                base + ".z"
+                        ),
+                (float) plugin.getConfig()
+                        .getDouble(
+                                base + ".yaw"
+                        ),
+                (float) plugin.getConfig()
+                        .getDouble(
+                                base + ".pitch"
+                        )
+        );
+    }
+
+    private String formatLocation(
+            Location location
+    ) {
+
+        return String.format(
+                "%.1f, %.1f, %.1f",
+                location.getX(),
+                location.getY(),
+                location.getZ()
+        );
+    }
+
+    public void onStoryMasterFirstShift() {
+
+        /*
+         * Only fire once for the entire storyline.
+         */
+        if (isUnlockedByFirstShift()) {
+            return;
+        }
+
+        plugin.getConfig()
+                .set(
+                        CONFIG_UNLOCKED_BY_FIRST_SHIFT,
+                        true
+                );
+
+        plugin.saveConfig();
+
+        /*
+         * Tell the Matrix Bearer what to do.
+         */
+        Player matrixBearer =
+                storyManager.getOnlineMatrixBearer();
+
+        if (matrixBearer != null
+                &&
+                matrixBearer.isOnline()) {
+
+            matrixBearer.sendTitle(
+                    ChatColor.RED.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "USE THE MATRIX",
+                    ChatColor.GOLD.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "TO ESCAPE!!",
+                    10,
+                    80,
+                    20
+            );
+
+            matrixBearer.sendMessage(
+                    ChatColor.RED.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "USE THE MATRIX TO ESCAPE!!"
+            );
+
+            matrixBearer.playSound(
+                    matrixBearer.getLocation(),
+                    org.bukkit.Sound.BLOCK_BEACON_ACTIVATE,
+                    2.0f,
+                    0.7f
+            );
+        }
+
+        plugin.getLogger()
+                .info(
+                        "Story Master shifted for the first time. "
+                                +
+                                "Teleportation Matrix unlocked."
+                );
+    }
 
     public TeleportationMatrixManager(
             JavaPlugin plugin,
@@ -76,6 +419,12 @@ public class TeleportationMatrixManager {
                 new NamespacedKey(
                         plugin,
                         "teleportation_matrix_uses"
+                );
+
+        this.destinationSetterKey =
+                new NamespacedKey(
+                        plugin,
+                        "matrix_destination_setter"
                 );
     }
 
@@ -136,6 +485,106 @@ public class TeleportationMatrixManager {
         );
 
         return item;
+    }
+
+    public ItemStack createDestinationSetter(
+            int useNumber
+    ) {
+
+        if (useNumber < 1
+                ||
+                useNumber > 2) {
+
+            return null;
+        }
+
+        ItemStack item =
+                new ItemStack(
+                        Material.STICK
+                );
+
+        ItemMeta meta =
+                item.getItemMeta();
+
+        if (meta == null) {
+            return item;
+        }
+
+        meta.setDisplayName(
+                ChatColor.AQUA.toString()
+                        +
+                        ChatColor.BOLD
+                        +
+                        "Matrix Destination Setter "
+                        +
+                        useNumber
+        );
+
+        meta.getPersistentDataContainer()
+                .set(
+                        destinationSetterKey,
+                        PersistentDataType.INTEGER,
+                        useNumber
+                );
+
+        List<String> lore =
+                new ArrayList<>();
+
+        lore.add(
+                ChatColor.GRAY
+                        +
+                        "Right-click a block to set"
+        );
+
+        lore.add(
+                ChatColor.GRAY
+                        +
+                        "Matrix destination "
+                        +
+                        useNumber
+                        +
+                        "."
+        );
+
+        meta.setLore(
+                lore
+        );
+
+        item.setItemMeta(
+                meta
+        );
+
+        return item;
+    }
+
+    public void giveDestinationSetter(
+            Player player,
+            int useNumber
+    ) {
+
+        ItemStack setter =
+                createDestinationSetter(
+                        useNumber
+                );
+
+        if (setter == null) {
+            return;
+        }
+
+        player.getInventory()
+                .addItem(
+                        setter
+                );
+
+        player.sendMessage(
+                ChatColor.AQUA
+                        +
+                        "Right-click the center block for Matrix destination "
+                        +
+                        useNumber
+                        +
+                        "."
+        );
     }
 
     /*
@@ -232,6 +681,7 @@ public class TeleportationMatrixManager {
             ItemStack item
     ) {
 
+
         if (user == null
                 ||
                 item == null
@@ -260,10 +710,42 @@ public class TeleportationMatrixManager {
             return true;
         }
 
+        /*
+         * ========================================
+         * STORY MASTER MUST SHIFT FIRST
+         * ========================================
+         */
+
+        if (!isUnlockedByFirstShift()) {
+
+            user.sendMessage(
+                    ChatColor.DARK_PURPLE.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "The Teleportation Matrix is dormant."
+            );
+
+            user.sendMessage(
+                    ChatColor.GRAY
+                            +
+                            "Something must awaken it first."
+            );
+
+            return true;
+        }
+
         int usesRemaining =
                 getUsesRemaining(
                         item
                 );
+
+        int useNumber =
+                MAX_USES
+                        -
+                        usesRemaining
+                        +
+                        1;
 
         if (usesRemaining <= 0) {
 
@@ -280,7 +762,10 @@ public class TeleportationMatrixManager {
          * First activation starts the REAL-WORLD
          * five-day storyline timer.
          */
-        if (!hasMatrixBeenUsed()) {
+        boolean firstActivation =
+                !hasMatrixBeenUsed();
+
+        if (firstActivation) {
 
             startFiveDayTimer();
         }
@@ -291,9 +776,32 @@ public class TeleportationMatrixManager {
          * Story Master is excluded by
          * storyManager.getOnlineParticipants().
          */
-        teleportParticipants(
-                user
-        );
+        boolean teleported =
+                teleportParticipants(
+                        user,
+                        useNumber
+                );
+
+        if (!teleported) {
+
+            /*
+             * Destination wasn't configured.
+             *
+             * DO NOT consume a Matrix charge.
+             */
+            return true;
+        }
+
+        /*
+         * ========================================
+         * FIRST MATRIX USE -> COMPASS 1
+         * ========================================
+         */
+
+        if (firstActivation) {
+
+            issueFirstStoryCompass();
+        }
 
         usesRemaining--;
 
@@ -332,23 +840,76 @@ public class TeleportationMatrixManager {
         return true;
     }
 
+    private void issueFirstStoryCompass() {
+
+        /*
+         * Persistent duplicate protection.
+         */
+        if (plugin.getConfig()
+                .getBoolean(
+                        CONFIG_COMPASS_ONE_ISSUED,
+                        false
+                )) {
+
+            return;
+        }
+
+        /*
+         * Mark it before issuing.
+         *
+         * StoryCompassManager will preserve the pending
+         * stage if no Survivor happens to be online.
+         */
+        plugin.getConfig()
+                .set(
+                        CONFIG_COMPASS_ONE_ISSUED,
+                        true
+                );
+
+        plugin.saveConfig();
+
+        if (compassManager != null) {
+
+            compassManager.issueStoryCompass(
+                    1
+            );
+        }
+    }
+
     /*
      * ========================================
      * TELEPORT PARTICIPANTS
      * ========================================
      */
 
-    private void teleportParticipants(
-            Player matrixBearer
+    private boolean teleportParticipants(
+            Player matrixBearer,
+            int useNumber
     ) {
+
+        Location destination =
+                getDestination(
+                        useNumber
+                );
+
+        if (destination == null) {
+
+            matrixBearer.sendMessage(
+                    ChatColor.RED
+                            +
+                            "Matrix destination "
+                            +
+                            useNumber
+                            +
+                            " has not been configured yet."
+            );
+
+            return false;
+        }
 
         List<Player> participants =
                 storyManager.getOnlineParticipants();
 
-        /*
-         * Defensive safeguard:
-         * Matrix Bearer should always be included.
-         */
         if (!participants.contains(
                 matrixBearer
         )) {
@@ -359,42 +920,61 @@ public class TeleportationMatrixManager {
         }
 
         /*
-         * IMPORTANT:
-         *
-         * Every participant moves -1000 X from
-         * THEIR OWN current position.
-         *
-         * This preserves their spacing instead of
-         * stacking everybody in one block.
+         * Everyone goes around the configured center,
+         * rather than occupying exactly the same block.
          */
-        for (Player player :
-                participants) {
+        double spacing =
+                1.75;
 
-            Location destination =
-                    player.getLocation()
-                            .clone();
+        int count =
+                participants.size();
 
-            destination.add(
-                    X_TELEPORT_DISTANCE,
-                    0,
-                    0
-            );
+        for (int i = 0;
+             i < count;
+             i++) {
 
-            /*
-             * Preserve exact look direction.
-             */
-            destination.setYaw(
-                    player.getLocation()
-                            .getYaw()
-            );
+            Player player =
+                    participants.get(
+                            i
+                    );
 
-            destination.setPitch(
-                    player.getLocation()
-                            .getPitch()
-            );
+            double angle =
+                    count <= 1
+                            ?
+                            0.0
+                            :
+                            (
+                                    Math.PI
+                                    *
+                                    2.0
+                                    *
+                                    i
+                            )
+                            /
+                            count;
+
+            Location playerDestination =
+                    destination.clone();
+
+            if (count > 1) {
+
+                playerDestination.add(
+                        Math.cos(
+                                angle
+                        )
+                                *
+                                spacing,
+                        0,
+                        Math.sin(
+                                angle
+                        )
+                                *
+                                spacing
+                );
+            }
 
             player.teleport(
-                    destination
+                    playerDestination
             );
 
             player.setFallDistance(
@@ -407,6 +987,8 @@ public class TeleportationMatrixManager {
                             "The Teleportation Matrix tears through space..."
             );
         }
+
+        return true;
     }
 
     /*
@@ -550,7 +1132,7 @@ public class TeleportationMatrixManager {
         long unlockAt =
                 now
                         +
-                        FIVE_DAYS_MILLIS;
+                        SEVEN_DAYS_MILLIS;
 
         plugin.getConfig()
                 .set(
@@ -574,6 +1156,197 @@ public class TeleportationMatrixManager {
                                 +
                                 unlockAt
                 );
+    }
+
+    public void tickCountdown() {
+
+        countdownTick++;
+
+        /*
+         * Action bar only needs refreshing once per second.
+         */
+        if (countdownTick % 20L != 0L) {
+            return;
+        }
+
+        if (!hasMatrixBeenUsed()) {
+            return;
+        }
+
+        long unlockAt =
+                getCompassUnlockAt();
+
+        if (unlockAt <= 0L) {
+            return;
+        }
+
+        long remaining =
+                unlockAt
+                        -
+                        System.currentTimeMillis();
+
+        String text;
+
+        if (remaining <= 0L) {
+
+            text =
+                    ChatColor.DARK_RED.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "MATRIX TIMER COMPLETE";
+
+        } else {
+
+            long totalSeconds =
+                    remaining / 1000L;
+
+            long days =
+                    totalSeconds / 86_400L;
+
+            long hours =
+                    (totalSeconds % 86_400L)
+                            /
+                            3_600L;
+
+            long minutes =
+                    (totalSeconds % 3_600L)
+                            /
+                            60L;
+
+            long seconds =
+                    totalSeconds % 60L;
+
+            text =
+                    ChatColor.DARK_PURPLE.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "MATRIX: "
+                            +
+                            ChatColor.LIGHT_PURPLE
+                            +
+                            String.format(
+                                    "%dd %02dh %02dm %02ds",
+                                    days,
+                                    hours,
+                                    minutes,
+                                    seconds
+                            );
+        }
+
+        /*
+         * ========================================
+         * BEFORE SHRINE 4
+         * ========================================
+         *
+         * Only the Matrix Bearer can see the timer.
+         */
+        if (!isTimerRevealed()) {
+
+            Player matrixBearer =
+                    storyManager.getOnlineMatrixBearer();
+
+            if (matrixBearer != null
+                    &&
+                    matrixBearer.isOnline()) {
+
+                sendCountdown(
+                        matrixBearer,
+                        text
+                );
+            }
+
+            return;
+        }
+
+        /*
+         * ========================================
+         * AFTER SHRINE 4
+         * ========================================
+         *
+         * Everybody participating in the story sees it,
+         * except the Story Master.
+         */
+        for (Player player :
+                storyManager.getOnlineParticipants()) {
+
+            if (storyManager.isStoryMaster(
+                    player
+            )) {
+
+                continue;
+            }
+
+            sendCountdown(
+                    player,
+                    text
+            );
+        }
+    }
+
+    private void sendCountdown(
+            Player player,
+            String text
+    ) {
+
+        player.spigot()
+                .sendMessage(
+                        net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                        net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
+                                text
+                        )
+                );
+    }
+
+    public boolean isTimerRevealed() {
+
+        return plugin.getConfig()
+                .getBoolean(
+                        CONFIG_TIMER_REVEALED,
+                        false
+                );
+    }
+
+    public void revealTimerToEveryone() {
+
+        if (isTimerRevealed()) {
+            return;
+        }
+
+        plugin.getConfig()
+                .set(
+                        CONFIG_TIMER_REVEALED,
+                        true
+                );
+
+        plugin.saveConfig();
+
+        for (Player player :
+                storyManager.getOnlineParticipants()) {
+
+            if (storyManager.isStoryMaster(
+                    player
+            )) {
+
+                continue;
+            }
+
+            player.playSound(
+                    player.getLocation(),
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                    1.5f,
+                    1.0f
+            );
+
+            player.sendMessage(
+                    ChatColor.DARK_PURPLE.toString()
+                            +
+                            ChatColor.BOLD
+                            +
+                            "The Matrix countdown has been revealed."
+            );
+        }
     }
 
     public boolean hasMatrixBeenUsed() {
@@ -637,6 +1410,24 @@ public class TeleportationMatrixManager {
                 .set(
                         CONFIG_COMPASS_UNLOCK,
                         null
+                );
+
+        plugin.getConfig()
+                .set(
+                        CONFIG_UNLOCKED_BY_FIRST_SHIFT,
+                        false
+                );
+
+        plugin.getConfig()
+                .set(
+                        CONFIG_COMPASS_ONE_ISSUED,
+                        false
+                );
+
+        plugin.getConfig()
+                .set(
+                        "story.matrix.timer-revealed",
+                        false
                 );
 
         plugin.saveConfig();

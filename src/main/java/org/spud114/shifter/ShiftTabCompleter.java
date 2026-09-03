@@ -18,113 +18,137 @@ public class ShiftTabCompleter implements TabCompleter {
             String alias,
             String[] args
     ) {
-
-        /*
-         * /shift <TAB>
-         */
         if (args.length == 1) {
-
-            List<String> options =
-                    new ArrayList<>();
-
-            options.add("role");
-
-            return filter(
-                    options,
-                    args[0]
-            );
+            return filter(List.of("role", "item", "debug"), args[0]);
         }
 
-        /*
-         * /shift role <TAB>
-         */
-        if (args.length == 2
-                &&
-                args[0].equalsIgnoreCase("role")) {
-
-            List<String> options =
-                    new ArrayList<>();
-
-            options.add("matrix");
-            options.add("remove");
-            options.add("list");
-
+        if (args.length == 2 && args[0].equalsIgnoreCase("role")) {
             return filter(
-                    options,
+                    List.of("matrix", "sniper", "technician", "remove", "list"),
                     args[1]
             );
         }
 
-        /*
-         * /shift role matrix <TAB>
-         * /shift role survivor <TAB>
-         * /shift role remove <TAB>
-         */
-        if (args.length == 3
-                &&
-                args[0].equalsIgnoreCase("role")
-                &&
-                (
-                        args[1].equalsIgnoreCase("matrix")
-                                ||
-                                args[1].equalsIgnoreCase("remove")
-                )) {
-
-            List<String> players =
-                    new ArrayList<>();
-
-            for (Player player :
-                    Bukkit.getOnlinePlayers()) {
-
-                players.add(
-                        player.getName()
-                );
-            }
-
+        if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
             return filter(
-                    players,
-                    args[2]
+                    List.of("matrix", "sniper", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
+                    args[1]
             );
+        }
+
+        if (args.length == 2 && args[0].equalsIgnoreCase("debug")) {
+            return filter(
+                    List.of(
+                            "status",
+                            "leg",
+                            "phase2",
+                            "pound",
+                            "core",
+                            "corekill",
+                            "defeat",
+                            "hitboxes",
+                            "herobrinekill",
+                            "drifterspawn",
+                            "drifterremove",
+                            "drifterremoveall",
+                            "drifterfight",
+                            "drifterstun",
+                            "drifterpin",
+                            "drifterkill",
+                            "drifter4spawn",
+                            "wavestart", "crawlerboss", "crawlerclear", "resetmatrix",
+                            "resetroles",
+                            "resetstory"
+                    ),
+                    args[1]
+            );
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("debug")
+                && args[1].equalsIgnoreCase("leg")) {
+            return filter(List.of("1", "2", "3"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("setcompass")) {
+            return filter(List.of("1", "2", "3", "4"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("setmatrix")) {
+            return filter(List.of("1", "2"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("setspawn")) {
+            return filter(List.of("1", "2"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("setcrawlerspawner")) {
+            return filter(List.of("1", "2", "3", "4"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("compass")) {
+            return filter(List.of("1", "2", "3", "4", "5", "6"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && (
+                args[1].equalsIgnoreCase("matrix")
+                        || args[1].equalsIgnoreCase("sniper")
+                        || args[1].equalsIgnoreCase("magnet")
+        )) {
+            return playerNames(args[2]);
+        }
+
+        if (args.length == 4
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("compass")) {
+            return playerNames(args[3]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("role")
+                && (
+                args[1].equalsIgnoreCase("matrix")
+                        || args[1].equalsIgnoreCase("sniper")
+                        || args[1].equalsIgnoreCase("technician")
+                        || args[1].equalsIgnoreCase("remove")
+        )) {
+            return playerNames(args[2]);
         }
 
         return List.of();
     }
 
-    /*
-     * Allows partial typing:
-     *
-     * /shift r<TAB>
-     *     -> role
-     *
-     * /shift role m<TAB>
-     *     -> matrix
-     */
+    private List<String> playerNames(String typed) {
+        List<String> players = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            players.add(player.getName());
+        }
+        return filter(players, typed);
+    }
+
     private List<String> filter(
             List<String> possibilities,
             String typed
     ) {
-
-        String lower =
-                typed.toLowerCase();
-
-        List<String> matches =
-                new ArrayList<>();
-
-        for (String possibility :
-                possibilities) {
-
-            if (possibility
-                    .toLowerCase()
-                    .startsWith(
-                            lower
-                    )) {
-
-                matches.add(
-                        possibility
-                );
+        String lower = typed.toLowerCase();
+        List<String> matches = new ArrayList<>();
+        for (String possibility : possibilities) {
+            if (possibility.toLowerCase().startsWith(lower)) {
+                matches.add(possibility);
             }
         }
-
         return matches;
     }
 }

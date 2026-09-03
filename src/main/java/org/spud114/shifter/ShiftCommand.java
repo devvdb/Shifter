@@ -1,30 +1,28 @@
 package org.spud114.shifter;
 
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.spud114.shifter.story.ShifterRole;
 import org.spud114.shifter.story.ShifterStoryManager;
+import org.spud114.shifter.walker.Walker;
+import org.spud114.shifter.walker.combat.WalkerCombat;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public class ShiftCommand
         implements CommandExecutor {
 
     private final Shifter plugin;
+
     private final ShiftManager shiftManager;
+
     private final ShifterStoryManager storyManager;
 
     public ShiftCommand(
@@ -51,6 +49,12 @@ public class ShiftCommand
             String[] args
     ) {
 
+        /*
+         * ========================================
+         * ROLE COMMANDS
+         * ========================================
+         */
+
         if (args.length > 0
                 &&
                 args[0].equalsIgnoreCase(
@@ -63,6 +67,28 @@ public class ShiftCommand
             );
         }
 
+        /*
+         * ========================================
+         * ITEM COMMANDS
+         * ========================================
+         */
+
+        if (args.length > 0
+                &&
+                args[0].equalsIgnoreCase(
+                        "item"
+                )) {
+
+            return handleItemCommand(
+                    sender,
+                    args
+            );
+        }
+
+        /*
+         * Everything below this point requires
+         * an actual player.
+         */
         if (!(sender instanceof Player player)) {
 
             sender.sendMessage(
@@ -73,29 +99,1547 @@ public class ShiftCommand
         }
 
         /*
-         * /shift while already shifted also exits.
+         * ========================================
+         * DEBUG COMMANDS
+         * ========================================
          */
-        if (shiftManager.isShifted(player)) {
 
-            shiftManager.unshift(player);
+        if (args.length > 0
+                &&
+                args[0].equalsIgnoreCase(
+                        "debug"
+                )) {
+
+            return handleDebugCommand(
+                    sender,
+                    args
+            );
+        }
+
+        /*
+         * ========================================
+         * ALREADY SHIFTED
+         *
+         * /shift again = unshift
+         * ========================================
+         */
+
+        if (shiftManager.isShifted(
+                player
+        )) {
+
+            shiftManager.unshift(
+                    player
+            );
 
             return true;
         }
 
         /*
-         * ShiftManager prints the appropriate cooldown message.
+         * ========================================
+         * CANNOT SHIFT
+         * ========================================
+         *
+         * Keep your existing ShiftManager responsible
+         * for displaying whatever cooldown/error state
+         * applies.
          */
-        if (!shiftManager.canShift(player)) {
 
-            shiftManager.shift(player);
+        if (!shiftManager.canShift(
+                player
+        )) {
+
+            shiftManager.shift(
+                    player
+            );
 
             return true;
         }
 
-        activate(player);
+        /*
+         * ========================================
+         * NORMAL SHIFT
+         * ========================================
+         *
+         * Lightning animation first,
+         * then ShiftManager.shift(player).
+         */
+
+        activate(
+                player
+        );
 
         return true;
     }
+
+    /*
+     * ========================================
+     * DEBUG
+     * ========================================
+     */
+
+    private boolean handleDebugCommand(
+            CommandSender sender,
+            String[] args
+    ) {
+
+        if (!sender.isOp()) {
+
+            sender.sendMessage(
+                    "§cShifter debug commands are OP-only."
+            );
+
+            return true;
+        }
+
+        if (!(sender instanceof Player player)) {
+
+            sender.sendMessage(
+                    "§cRun this command in-game."
+            );
+
+            return true;
+        }
+
+        if (args.length < 2) {
+
+            sendDebugUsage(
+                    player
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * HEROBRINE DEBUG
+         * ========================================
+         *
+         * This MUST happen before checking whether the
+         * player is still shifted.
+         *
+         * Herobrine exists after normal Shift has ended.
+         */
+        if (args[1].equalsIgnoreCase(
+                "herobrinekill"
+        )) {
+
+            if (!plugin.getFinaleManager()
+                    .debugKillHerobrine(
+                            player
+                    )) {
+
+                player.sendMessage(
+                        "§cNo active Herobrine found."
+                );
+
+                return true;
+            }
+
+            player.sendMessage(
+                    "§6DEBUG: §fHerobrine death sequence triggered."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * DRIFTER / STORY DEBUG
+         * ========================================
+         * These commands do NOT require the player to
+         * currently be shifted.
+         */
+
+        String debugAction =
+                args[1].toLowerCase();
+
+        if (debugAction.equals(
+                "drifterspawn"
+        )) {
+
+            UUID id =
+                    plugin.getDrifterManager()
+                            .spawnDebugDrifter(
+                                    player.getLocation()
+                            );
+
+            player.sendMessage(
+                    id == null
+                            ? "§cCould not spawn Drifter."
+                            : "§6DEBUG: §fStage-3 debug Drifter spawned."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifter4spawn"
+        )) {
+
+            UUID id =
+                    plugin.getDrifterManager()
+                            .spawnDebugStageFourDrifter(
+                                    player.getLocation()
+                            );
+
+            player.sendMessage(
+                    id == null
+                            ? "§cCould not spawn Stage-4 Drifter."
+                            : "§6DEBUG: §fStage-4 beam Drifter spawned."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterremove"
+        )) {
+
+            boolean removed =
+                    plugin.getDrifterManager()
+                            .removeNearestDebugDrifter(
+                                    player.getLocation()
+                            );
+
+            player.sendMessage(
+                    removed
+                            ? "§6DEBUG: §fNearest debug Drifter removed."
+                            : "§cNo debug Drifter found."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterremoveall"
+        )) {
+
+            int removed =
+                    plugin.getDrifterManager()
+                            .removeAllDebugDrifters();
+
+            player.sendMessage(
+                    "§6DEBUG: §fRemoved "
+                            + removed
+                            + " debug Drifter(s)."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterfight"
+        )) {
+
+            boolean started =
+                    plugin.getDrifterManager()
+                            .startNearestDebugFight(
+                                    player.getLocation()
+                            );
+
+            if (!started) {
+                plugin.getDrifterManager()
+                        .beginStageThreeFight();
+            }
+
+            player.sendMessage(
+                    "§6DEBUG: §fDrifter fight started."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterstun"
+        )) {
+
+            if (!plugin.getDrifterManager()
+                    .debugStunNearest(
+                            player.getLocation()
+                    )) {
+
+                player.sendMessage(
+                        "§cNo Stage-3 Drifter found."
+                );
+
+                return true;
+            }
+
+            player.sendMessage(
+                    "§6DEBUG: §fDrifter stunned."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterpin"
+        )) {
+
+            if (!plugin.getDrifterManager()
+                    .debugPinNearest(
+                            player
+                    )) {
+
+                player.sendMessage(
+                        "§cNo Stage-3 Drifter found."
+                );
+
+                return true;
+            }
+
+            player.sendMessage(
+                    "§6DEBUG: §fMagnet pull triggered."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "drifterkill"
+        )) {
+
+            if (!plugin.getDrifterManager()
+                    .debugKillNearest(
+                            player.getLocation()
+                    )) {
+
+                player.sendMessage(
+                        "§cNo Drifter found."
+                );
+
+                return true;
+            }
+
+            player.sendMessage(
+                    "§6DEBUG: §fDrifter death sequence triggered."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "resetmatrix"
+        )) {
+
+            plugin.getMatrixManager()
+                    .resetMatrixStoryState();
+
+            player.sendMessage(
+                    "§6DEBUG: §fMatrix story state reset."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "resetroles"
+        )) {
+
+            resetRoles();
+
+            player.sendMessage(
+                    "§6DEBUG: §fAll special roles cleared."
+            );
+
+            return true;
+        }
+
+        if (debugAction.equals(
+                "resetstory"
+        )) {
+
+            resetRoles();
+
+            plugin.getMatrixManager()
+                    .resetMatrixStoryState();
+
+            plugin.getCompassManager()
+                    .resetProgression();
+
+            plugin.getDrifterManager()
+                    .removeAllDebugDrifters();
+
+            /*
+             * Reset only Stage-4 encounter RUNTIME.
+             *
+             * This removes an active Stage-4 Drifter if one
+             * exists, but DOES NOT touch ShrineManager and
+             * DOES NOT remove/reload/recreate any shrine.
+             */
+            plugin.getStageFourManager()
+                    .resetRuntime();
+
+            plugin.getRewardManager()
+                    .resetStoryRewards();
+
+            /*
+             * Reset encounter state while preserving all
+             * configured Crawler locations.
+             */
+            plugin.getCrawlerManager()
+                    .resetStoryState();
+
+            /*
+             * IMPORTANT:
+             *
+             * resetstory intentionally does NOT call:
+             *
+             *   shrineManager.removeShrine(...)
+             *   shrineManager.shutdown()
+             *   shrineManager.loadConfiguredShrines()
+             *
+             * Existing shrine models stay exactly where they
+             * already are.
+             */
+
+            /*
+             * Clear intro-seen state for every account.
+             *
+             * Current online Survivors immediately enter
+             * the black intro sequence. Offline Survivors
+             * receive it the next time they join.
+             */
+            plugin.getStoryIntroManager()
+                    .resetAllIntros(
+                            true
+                    );
+
+            player.sendMessage(
+                    "§6§lDEBUG STORY RESET"
+            );
+
+            player.sendMessage(
+                    "§7Configured shrine, compass, Matrix, and Shrine-4 lift locations were preserved."
+            );
+
+            player.sendMessage(
+                    "§7Intro state and random Story Spawn assignments were reset for every player."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * CRAWLER DEBUG
+         * ========================================
+         *
+         * These work without being shifted.
+         */
+
+        if (args[1].equalsIgnoreCase(
+                "wavestart"
+        )) {
+
+            if (plugin.getCrawlerManager()
+                    .debugWaveStart(
+                            player
+                    )) {
+
+                player.sendMessage(
+                        "§6DEBUG: §fCrawler wave started."
+                );
+            }
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "crawlerboss"
+        )) {
+
+            if (plugin.getCrawlerManager()
+                    .debugStartBoss(
+                            player
+                    )) {
+
+                player.sendMessage(
+                        "§6DEBUG: §fGreat Crawler spawned."
+                );
+            }
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "crawlerclear"
+        )) {
+
+            plugin.getCrawlerManager()
+                    .resetRuntime();
+
+            player.sendMessage(
+                    "§6DEBUG: §fCrawler runtime cleared."
+            );
+
+            return true;
+        }
+
+        if (!shiftManager.isShifted(
+                player
+        )) {
+
+            player.sendMessage(
+                    "§cYou must be shifted first."
+            );
+
+            return true;
+        }
+
+        Walker walker =
+                shiftManager.getWalker(
+                        player
+                );
+
+        if (walker == null) {
+
+            player.sendMessage(
+                    "§cNo active Walker found."
+            );
+
+            return true;
+        }
+
+        WalkerCombat combat =
+                walker.getCombat();
+
+        if (combat == null) {
+
+            player.sendMessage(
+                    "§cNo WalkerCombat found."
+            );
+
+            return true;
+        }
+
+        switch (args[1].toLowerCase()) {
+
+            case "status" -> {
+
+                for (String line :
+                        combat.getDebugStatus()) {
+
+                    player.sendMessage(
+                            line
+                    );
+                }
+            }
+
+            case "leg" -> {
+
+                if (args.length < 3) {
+
+                    player.sendMessage(
+                            "§cUsage: /shift debug leg <1|2|3>"
+                    );
+
+                    return true;
+                }
+
+                int leg;
+
+                try {
+
+                    leg =
+                            Integer.parseInt(
+                                    args[2]
+                            );
+
+                } catch (NumberFormatException exception) {
+
+                    player.sendMessage(
+                            "§cLeg must be 1, 2, or 3."
+                    );
+
+                    return true;
+                }
+
+                int destroyed =
+                        combat.debugDestroyLeg(
+                                leg
+                        );
+
+                player.sendMessage(
+                        "§6DEBUG: §fDestroyed "
+                                +
+                                destroyed
+                                +
+                                " segments on Leg "
+                                +
+                                leg
+                );
+            }
+
+            case "phase2" -> {
+
+                int destroyed =
+                        combat.debugEnterPhaseTwo();
+
+                player.sendMessage(
+                        "§6DEBUG: §fDestroyed "
+                                +
+                                destroyed
+                                +
+                                " remaining leg segments."
+                );
+
+                player.sendMessage(
+                        "§6DEBUG: §fPhase = "
+                                +
+                                combat.getPhase()
+                );
+            }
+
+            case "pound" -> {
+
+                if (!combat.debugGroundPound()) {
+
+                    player.sendMessage(
+                            "§cGround pound requires Phase 2."
+                    );
+
+                    return true;
+                }
+
+                player.sendMessage(
+                        "§6DEBUG: §fGround pound fired."
+                );
+            }
+
+            case "core" -> {
+
+                if (args.length < 3) {
+
+                    player.sendMessage(
+                            "§cUsage: /shift debug core <health>"
+                    );
+
+                    return true;
+                }
+
+                double health;
+
+                try {
+
+                    health =
+                            Double.parseDouble(
+                                    args[2]
+                            );
+
+                } catch (NumberFormatException exception) {
+
+                    player.sendMessage(
+                            "§cCore health must be a number."
+                    );
+
+                    return true;
+                }
+
+                double result =
+                        combat.debugSetCoreHealth(
+                                health
+                        );
+
+                if (result < 0.0) {
+
+                    player.sendMessage(
+                            "§cCore health can only be changed in Phase 2."
+                    );
+
+                    return true;
+                }
+
+                player.sendMessage(
+                        "§6DEBUG: §fCore health = "
+                                +
+                                (int) result
+                );
+            }
+
+            case "corekill" -> {
+
+                if (!combat.debugKillCore()) {
+
+                    player.sendMessage(
+                            "§cCore can only be killed in Phase 2."
+                    );
+
+                    return true;
+                }
+
+                player.sendMessage(
+                        "§6DEBUG: §fCore destroyed."
+                );
+            }
+
+            case "defeat" -> {
+
+                combat.debugDefeat();
+
+                player.sendMessage(
+                        "§6DEBUG: §fDefeat routine triggered."
+                );
+            }
+
+            case "hitboxes" -> {
+
+                boolean enabled =
+                        combat.debugToggleHitboxes(
+                                player
+                        );
+
+                player.sendMessage(
+                        enabled
+                                ?
+                                "§aDEBUG: Hitbox visualization ON."
+                                :
+                                "§cDEBUG: Hitbox visualization OFF."
+                );
+            }
+
+            default ->
+                    sendDebugUsage(
+                            player
+                    );
+        }
+
+        return true;
+    }
+
+    private void sendDebugUsage(
+            Player player
+    ) {
+
+        player.sendMessage(
+                "§6§lShifter Debug"
+        );
+
+        player.sendMessage(
+                "§e/shift debug status"
+        );
+
+        player.sendMessage(
+                "§e/shift debug leg <1|2|3>"
+        );
+
+        player.sendMessage(
+                "§e/shift debug phase2"
+        );
+
+        player.sendMessage(
+                "§e/shift debug pound"
+        );
+
+        player.sendMessage(
+                "§e/shift debug core <health>"
+        );
+
+        player.sendMessage(
+                "§e/shift debug corekill"
+        );
+
+        player.sendMessage(
+                "§e/shift debug defeat"
+        );
+
+        player.sendMessage(
+                "§e/shift debug hitboxes"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterspawn"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterfight"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterstun"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterpin"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterkill"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifter4spawn"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterremove"
+        );
+
+        player.sendMessage(
+                "§e/shift debug drifterremoveall"
+        );
+
+        player.sendMessage(
+                "§e/shift debug resetmatrix"
+        );
+
+        player.sendMessage(
+                "§e/shift debug resetroles"
+        );
+
+        player.sendMessage(
+                "§e/shift debug resetstory"
+        );
+
+        player.sendMessage(
+                "§e/shift debug herobrinekill"
+        );
+    }
+
+    /*
+     * ========================================
+     * ITEM COMMANDS
+     * ========================================
+     */
+
+    private boolean handleItemCommand(
+            CommandSender sender,
+            String[] args
+    ) {
+
+        if (!sender.isOp()) {
+
+            sender.sendMessage(
+                    "§cShifter item commands are OP-only."
+            );
+
+            return true;
+        }
+
+        if (args.length < 2) {
+
+            sendItemUsage(
+                    sender
+            );
+
+            return true;
+        }
+
+        String action =
+                args[1].toLowerCase();
+
+        /*
+         * ========================================
+         * SET STORY SPAWN 1 / 2
+         * ========================================
+         */
+
+        if (action.equals(
+                "setspawn"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cSet Story Spawn locations in-game."
+                );
+
+                return true;
+            }
+
+            if (args.length < 3) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift item setspawn <1|2>"
+                );
+
+                return true;
+            }
+
+            int spawnNumber;
+
+            try {
+
+                spawnNumber =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cStory Spawn must be 1 or 2."
+                );
+
+                return true;
+            }
+
+            if (spawnNumber < 1
+                    ||
+                    spawnNumber > 2) {
+
+                sender.sendMessage(
+                        "§cStory Spawn must be 1 or 2."
+                );
+
+                return true;
+            }
+
+            plugin.getStoryIntroManager()
+                    .giveSpawnSetter(
+                            player,
+                            spawnNumber
+                    );
+
+            player.sendMessage(
+                    "§aStory Spawn "
+                            +
+                            spawnNumber
+                            +
+                            " Setter given."
+            );
+
+            player.sendMessage(
+                    "§eRight-click the block where players should spawn."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * CRAWLER LAIR SETUP
+         * ========================================
+         */
+
+        if (action.equals(
+                "setcrawlerlair"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerManager()
+                    .giveLairSetter(
+                            player
+                    );
+
+            player.sendMessage(
+                    "§aCrawler Lair Entrance Setter given."
+            );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setcrawlerwall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerManager()
+                    .giveElevatorWallSetter(
+                            player
+                    );
+
+            player.sendMessage(
+                    "§aCrawler Elevator Wall Setter given. Right-click corner 1, then corner 2."
+            );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setcrawlerspawner"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            if (args.length < 3) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift item setcrawlerspawner <1|2|3|4>"
+                );
+
+                return true;
+            }
+
+            int index;
+
+            try {
+
+                index =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cSpawner must be 1, 2, 3, or 4."
+                );
+
+                return true;
+            }
+
+            if (index < 1
+                    ||
+                    index > 4) {
+
+                sender.sendMessage(
+                        "§cSpawner must be 1, 2, 3, or 4."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerManager()
+                    .giveSpawnerSetter(
+                            player,
+                            index
+                    );
+
+            player.sendMessage(
+                    "§aCrawler Spawner "
+                            +
+                            index
+                            +
+                            " Setter given."
+            );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setcrawlerchamber"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerManager()
+                    .giveChamberSetter(
+                            player
+                    );
+
+            player.sendMessage(
+                    "§aCrawler Boss Chamber Setter given."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * SET SHRINE-4 LIFT DESTINATION
+         * ========================================
+         */
+
+        if (action.equals(
+                "setshrine"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(
+                        "§cSet the Shrine-4 destination in-game."
+                );
+                return true;
+            }
+
+            plugin.getStageFourManager()
+                    .giveLiftSetter(
+                            player
+                    );
+
+            player.sendMessage(
+                    "§aShrine-4 Lift Destination Setter given."
+            );
+
+            player.sendMessage(
+                    "§eRight-click the destination block."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * DIRECT MAGNET ITEM
+         * ========================================
+         */
+
+        if (action.equals(
+                "magnet"
+        )) {
+
+            if (args.length < 3) {
+                sender.sendMessage(
+                        "§cUsage: /shift item magnet <player>"
+                );
+                return true;
+            }
+
+            Player online =
+                    findOnlinePlayer(
+                            args[2]
+                    );
+
+            if (online == null) {
+                sender.sendMessage(
+                        "§cThat player must be online."
+                );
+                return true;
+            }
+
+            plugin.getDrifterManager()
+                    .giveMagnet(
+                            online
+                    );
+
+            sender.sendMessage(
+                    "§aThe Magnet given to "
+                            + online.getName()
+                            + "."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * SET MATRIX DESTINATION
+         * ========================================
+         */
+
+        if (action.equals(
+                "setmatrix"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cSet Matrix destinations in-game."
+                );
+
+                return true;
+            }
+
+            if (args.length < 3) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift item setmatrix <1|2>"
+                );
+
+                return true;
+            }
+
+            int destinationNumber;
+
+            try {
+
+                destinationNumber =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cMatrix destination must be 1 or 2."
+                );
+
+                return true;
+            }
+
+            if (destinationNumber < 1
+                    ||
+                    destinationNumber > 2) {
+
+                sender.sendMessage(
+                        "§cMatrix destination must be 1 or 2."
+                );
+
+                return true;
+            }
+
+            plugin.getMatrixManager()
+                    .giveDestinationSetter(
+                            player,
+                            destinationNumber
+                    );
+
+            sender.sendMessage(
+                    "§aMatrix Destination Setter "
+                            +
+                            destinationNumber
+                            +
+                            " given."
+            );
+
+            sender.sendMessage(
+                    "§bRight-click the block that should be the center of Matrix destination "
+                            +
+                            destinationNumber
+                            +
+                            "."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * SET COMPASS DESTINATION
+         * ========================================
+         */
+
+        if (action.equals(
+                "setcompass"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cSet compass targets in-game."
+                );
+
+                return true;
+            }
+
+            if (args.length < 3) {
+
+                sendItemUsage(
+                        sender
+                );
+
+                return true;
+            }
+
+            int stage;
+
+            try {
+
+                stage =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cStage must be 1-4."
+                );
+
+                return true;
+            }
+
+            if (stage < 1
+                    ||
+                    stage > 4) {
+
+                sender.sendMessage(
+                        "§cOnly stages 1-4 have fixed targets. "
+                                +
+                                "Stage 5 tracks the Story Master."
+                );
+
+                return true;
+            }
+
+            plugin.getCompassManager()
+                    .setFixedTarget(
+                            stage,
+                            player.getLocation()
+                    );
+
+            sender.sendMessage(
+                    "§aStory Compass "
+                            +
+                            stage
+                            +
+                            " target set to your current location."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * MATRIX
+         * ========================================
+         */
+
+        if (action.equals(
+                "matrix"
+        )) {
+
+            if (args.length < 3) {
+
+                sendItemUsage(
+                        sender
+                );
+
+                return true;
+            }
+
+            Player online =
+                    findOnlinePlayer(
+                            args[2]
+                    );
+
+            if (online == null) {
+
+                sender.sendMessage(
+                        "§cThat player must be online."
+                );
+
+                return true;
+            }
+
+            plugin.getMatrixManager()
+                    .giveMatrix(
+                            online
+                    );
+
+            sender.sendMessage(
+                    "§aTeleportation Matrix given to "
+                            +
+                            online.getName()
+                            +
+                            "."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * SNIPER DISRUPTOR
+         * ========================================
+         */
+
+        if (action.equals(
+                "sniper"
+        )) {
+
+            if (args.length < 3) {
+
+                sendItemUsage(
+                        sender
+                );
+
+                return true;
+            }
+
+            Player online =
+                    findOnlinePlayer(
+                            args[2]
+                    );
+
+            if (online == null) {
+
+                sender.sendMessage(
+                        "§cThat player must be online."
+                );
+
+                return true;
+            }
+
+            plugin.getSniperWeaponManager()
+                    .giveWeapon(
+                            online
+                    );
+
+            sender.sendMessage(
+                    "§aSniper Disruptor given to "
+                            +
+                            online.getName()
+                            +
+                            "."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * STORY COMPASS
+         * ========================================
+         */
+
+        if (action.equals(
+                "compass"
+        )) {
+
+            if (args.length < 4) {
+
+                sendItemUsage(
+                        sender
+                );
+
+                return true;
+            }
+
+            int stage;
+
+            try {
+
+                stage =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cCompass stage must be 1-6."
+                );
+
+                return true;
+            }
+
+            if (stage < 1
+                    ||
+                    stage > 6) {
+
+                sender.sendMessage(
+                        "§cCompass stage must be 1-6."
+                );
+
+                return true;
+            }
+
+            Player online =
+                    findOnlinePlayer(
+                            args[3]
+                    );
+
+            if (online == null) {
+
+                sender.sendMessage(
+                        "§cThat player must be online."
+                );
+
+                return true;
+            }
+
+            plugin.getCompassManager()
+                    .giveCompass(
+                            online,
+                            stage
+                    );
+
+            sender.sendMessage(
+                    "§aStory Compass "
+                            +
+                            stage
+                            +
+                            " given to "
+                            +
+                            online.getName()
+                            +
+                            "."
+            );
+
+            return true;
+        }
+
+        sendItemUsage(
+                sender
+        );
+
+        return true;
+    }
+
+    private void sendItemUsage(
+            CommandSender sender
+    ) {
+
+        sender.sendMessage(
+                "§6Shifter item commands:"
+        );
+
+        sender.sendMessage(
+                "§e/shift item matrix <player>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item sniper <player>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item compass <1-6> <player>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcompass <1-4>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item magnet <player>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setspawn <1|2>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcrawlerlair"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcrawlerwall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcrawlerspawner <1|2|3|4>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcrawlerchamber"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setshrine"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setmatrix <1|2>"
+        );
+    }
+
+    /*
+     * ========================================
+     * ROLE COMMANDS
+     * ========================================
+     */
 
     private boolean handleRoleCommand(
             CommandSender sender,
@@ -113,9 +1657,6 @@ public class ShiftCommand
             return true;
         }
 
-        /*
-         * /shift role
-         */
         if (args.length < 2) {
 
             sendRoleUsage(
@@ -132,9 +1673,8 @@ public class ShiftCommand
          * ========================================
          * LIST
          * ========================================
-         *
-         * LIST does NOT require a target player.
          */
+
         if (action.equals(
                 "list"
         )) {
@@ -150,7 +1690,7 @@ public class ShiftCommand
             sender.sendMessage(
                     ChatColor.RED
                             +
-                            "mrSpud114_"
+                            storyManager.getStoryMasterName()
                             +
                             ChatColor.GRAY
                             +
@@ -180,6 +1720,50 @@ public class ShiftCommand
                                 ChatColor.WHITE
                                 +
                                 "MATRIX_BEARER"
+                );
+            }
+
+            UUID sniperId =
+                    storyManager.getSniperId();
+
+            if (sniperId != null) {
+
+                sender.sendMessage(
+                        ChatColor.AQUA
+                                +
+                                storyManager.getPlayerName(
+                                        sniperId
+                                )
+                                +
+                                ChatColor.GRAY
+                                +
+                                " -> "
+                                +
+                                ChatColor.WHITE
+                                +
+                                "SNIPER"
+                );
+            }
+
+            UUID technicianId =
+                    storyManager.getTechnicianId();
+
+            if (technicianId != null) {
+
+                sender.sendMessage(
+                        ChatColor.AQUA
+                                +
+                                storyManager.getPlayerName(
+                                        technicianId
+                                )
+                                +
+                                ChatColor.GRAY
+                                +
+                                " -> "
+                                +
+                                ChatColor.WHITE
+                                +
+                                "TECHNICIAN"
                 );
             }
 
@@ -218,12 +1802,6 @@ public class ShiftCommand
             return true;
         }
 
-        /*
-         * ========================================
-         * MATRIX / REMOVE REQUIRE A PLAYER
-         * ========================================
-         */
-
         if (args.length < 3) {
 
             sendRoleUsage(
@@ -233,12 +1811,9 @@ public class ShiftCommand
             return true;
         }
 
-        String playerName =
-                args[2];
-
         OfflinePlayer target =
                 findPlayer(
-                        playerName
+                        args[2]
                 );
 
         if (target == null
@@ -254,7 +1829,7 @@ public class ShiftCommand
                             +
                             "Player not found: "
                             +
-                            playerName
+                            args[2]
             );
 
             return true;
@@ -270,15 +1845,11 @@ public class ShiftCommand
                 "matrix"
         )) {
 
-            /*
-             * Prevent Story Master from becoming
-             * Matrix Bearer.
-             */
             if (target.getName() != null
                     &&
                     target.getName()
                             .equalsIgnoreCase(
-                                    "mrSpud114_"
+                                    storyManager.getStoryMasterName()
                             )) {
 
                 sender.sendMessage(
@@ -294,15 +1865,23 @@ public class ShiftCommand
                     target.getUniqueId()
             );
 
-            Player matrixPlayer =
+            Player online =
                     target.getPlayer();
 
-            if (matrixPlayer != null) {
+            if (online != null) {
 
                 plugin.getMatrixManager()
                         .giveMatrix(
-                                matrixPlayer
+                                online
                         );
+
+                online.sendMessage(
+                        ChatColor.DARK_PURPLE.toString()
+                                +
+                                ChatColor.BOLD
+                                +
+                                "You have been chosen as the Matrix Bearer."
+                );
             }
 
             sender.sendMessage(
@@ -313,31 +1892,135 @@ public class ShiftCommand
                             " is now the Matrix Bearer."
             );
 
-            Player onlineTarget =
+            return true;
+        }
+
+        /*
+         * ========================================
+         * SNIPER
+         * ========================================
+         */
+
+        if (action.equals(
+                "sniper"
+        )) {
+
+            if (target.getName() != null
+                    &&
+                    target.getName()
+                            .equalsIgnoreCase(
+                                    storyManager.getStoryMasterName()
+                            )) {
+
+                sender.sendMessage(
+                        ChatColor.RED
+                                +
+                                "The Story Master cannot be the Sniper."
+                );
+
+                return true;
+            }
+
+            storyManager.setSniper(
+                    target.getUniqueId()
+            );
+
+            Player online =
                     target.getPlayer();
 
-            if (onlineTarget != null) {
+            if (online != null) {
 
-                onlineTarget.sendMessage(
-                        ChatColor.DARK_PURPLE.toString()
+                plugin.getSniperWeaponManager()
+                        .giveWeapon(
+                                online
+                        );
+
+                online.sendMessage(
+                        ChatColor.AQUA.toString()
                                 +
                                 ChatColor.BOLD
                                 +
-                                "You have been chosen as the Matrix Bearer."
+                                "You have been chosen as the Sniper."
                 );
             }
+
+            sender.sendMessage(
+                    ChatColor.AQUA
+                            +
+                            target.getName()
+                            +
+                            " is now the Sniper."
+            );
 
             return true;
         }
 
         /*
          * ========================================
-         * REMOVE SPECIAL ROLE
+         * TECHNICIAN
          * ========================================
-         *
-         * Once removed, the player automatically
-         * becomes an ordinary Survivor.
          */
+
+        if (action.equals(
+                "technician"
+        )) {
+
+            if (target.getName() != null
+                    &&
+                    target.getName()
+                            .equalsIgnoreCase(
+                                    storyManager.getStoryMasterName()
+                            )) {
+
+                sender.sendMessage(
+                        ChatColor.RED
+                                +
+                                "The Story Master cannot be the Technician."
+                );
+
+                return true;
+            }
+
+            storyManager.setTechnician(
+                    target.getUniqueId()
+            );
+
+            Player online =
+                    target.getPlayer();
+
+            if (online != null) {
+
+                plugin.getDrifterManager()
+                        .giveMagnet(
+                                online
+                        );
+
+                online.sendMessage(
+                        ChatColor.AQUA.toString()
+                                +
+                                ChatColor.BOLD
+                                +
+                                "You have been chosen as the Technician."
+                );
+            }
+
+            sender.sendMessage(
+                    ChatColor.AQUA
+                            +
+                            target.getName()
+                            +
+                            " is now the Technician."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * REMOVE
+         * ========================================
+         */
+
         if (action.equals(
                 "remove"
         )) {
@@ -366,6 +2049,23 @@ public class ShiftCommand
         return true;
     }
 
+    private void resetRoles() {
+
+        List<UUID> rolePlayers =
+                new java.util.ArrayList<>(
+                        storyManager.getRoles()
+                                .keySet()
+                );
+
+        for (UUID playerId :
+                rolePlayers) {
+
+            storyManager.removeRole(
+                    playerId
+            );
+        }
+    }
+
     private OfflinePlayer findPlayer(
             String name
     ) {
@@ -376,11 +2076,19 @@ public class ShiftCommand
                 );
 
         if (online != null) {
-
             return online;
         }
 
         return Bukkit.getOfflinePlayer(
+                name
+        );
+    }
+
+    private Player findOnlinePlayer(
+            String name
+    ) {
+
+        return Bukkit.getPlayerExact(
                 name
         );
     }
@@ -404,6 +2112,18 @@ public class ShiftCommand
         sender.sendMessage(
                 ChatColor.YELLOW
                         +
+                        "/shift role sniper <player>"
+        );
+
+        sender.sendMessage(
+                ChatColor.YELLOW
+                        +
+                        "/shift role technician <player>"
+        );
+
+        sender.sendMessage(
+                ChatColor.YELLOW
+                        +
                         "/shift role remove <player>"
         );
 
@@ -414,7 +2134,15 @@ public class ShiftCommand
         );
     }
 
-    private void activate(Player player) {
+    /*
+     * ========================================
+     * SHIFT ACTIVATION
+     * ========================================
+     */
+
+    private void activate(
+            Player player
+    ) {
 
         World world =
                 player.getWorld();
@@ -423,9 +2151,11 @@ public class ShiftCommand
                 player.getLocation();
 
         /*
-         * Inner visual lightning ring.
+         * Inner lightning ring.
          */
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0;
+             i < 20;
+             i++) {
 
             double angle =
                     Math.toRadians(
@@ -436,12 +2166,18 @@ public class ShiftCommand
                     2.5;
 
             double x =
-                    Math.cos(angle)
-                            * radius;
+                    Math.cos(
+                            angle
+                    )
+                            *
+                            radius;
 
             double z =
-                    Math.sin(angle)
-                            * radius;
+                    Math.sin(
+                            angle
+                    )
+                            *
+                            radius;
 
             world.strikeLightningEffect(
                     center.clone()
@@ -454,9 +2190,11 @@ public class ShiftCommand
         }
 
         /*
-         * Outer visual lightning ring.
+         * Outer lightning ring.
          */
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0;
+             i < 10;
+             i++) {
 
             double angle =
                     Math.toRadians(
@@ -464,12 +2202,18 @@ public class ShiftCommand
                     );
 
             double x =
-                    Math.cos(angle)
-                            * 20.0;
+                    Math.cos(
+                            angle
+                    )
+                            *
+                            20.0;
 
             double z =
-                    Math.sin(angle)
-                            * 20.0;
+                    Math.sin(
+                            angle
+                    )
+                            *
+                            20.0;
 
             world.strikeLightningEffect(
                     center.clone()
@@ -481,6 +2225,8 @@ public class ShiftCommand
             );
         }
 
-        shiftManager.shift(player);
+        shiftManager.shift(
+                player
+        );
     }
 }
