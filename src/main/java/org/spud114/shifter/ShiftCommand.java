@@ -481,6 +481,21 @@ public class ShiftCommand
             plugin.getCrawlerManager()
                     .resetStoryState();
 
+            plugin.getCrawlerPuzzleManager()
+                    .resetStoryState();
+
+            plugin.getLavaCrawlerBossManager()
+                    .resetStoryState();
+
+            plugin.getNetherBossGatewayManager()
+                    .resetStoryState();
+
+            plugin.getNetherTitanBossManager()
+                    .resetStoryState();
+
+            plugin.getRallyManager()
+                    .resetStoryState();
+
             /*
              * IMPORTANT:
              *
@@ -573,6 +588,92 @@ public class ShiftCommand
             player.sendMessage(
                     "§6DEBUG: §fCrawler runtime cleared."
             );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * NEW PUZZLE / TWO-BOSS DEBUG
+         * ========================================
+         */
+
+        if (args[1].equalsIgnoreCase(
+                "codepapers"
+        )) {
+
+            plugin.getCrawlerPuzzleManager()
+                    .giveCodePapers(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "puzzlestart"
+        )) {
+
+            java.util.Set<java.util.UUID> participants =
+                    new java.util.HashSet<>();
+
+            for (Player participant :
+                    plugin.getStoryManager()
+                            .getOnlineParticipants()) {
+
+                participants.add(
+                        participant.getUniqueId()
+                );
+            }
+
+            participants.add(
+                    player.getUniqueId()
+            );
+
+            plugin.getCrawlerPuzzleManager()
+                    .beginPuzzle(
+                            participants
+                    );
+
+            player.sendMessage(
+                    "§6DEBUG: §fCrawler code puzzle started."
+            );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "lavaboss"
+        )) {
+
+            plugin.getLavaCrawlerBossManager()
+                    .debugStartBoss(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "netherboss"
+        )) {
+
+            plugin.getNetherTitanBossManager()
+                    .debugStart(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
+                "boss2complete"
+        )) {
+
+            plugin.getNetherBossGatewayManager()
+                    .debugCompleteSecondBoss(
+                            player
+                    );
 
             return true;
         }
@@ -889,6 +990,26 @@ public class ShiftCommand
         );
 
         player.sendMessage(
+                "§e/shift debug codepapers"
+        );
+
+        player.sendMessage(
+                "§e/shift debug puzzlestart"
+        );
+
+        player.sendMessage(
+                "§e/shift debug lavaboss"
+        );
+
+        player.sendMessage(
+                "§e/shift debug netherboss"
+        );
+
+        player.sendMessage(
+                "§e/shift debug boss2complete"
+        );
+
+        player.sendMessage(
                 "§e/shift debug resetstory"
         );
 
@@ -1003,6 +1124,198 @@ public class ShiftCommand
             player.sendMessage(
                     "§eRight-click the block where players should spawn."
             );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * CRAWLER PUZZLE / BOSS SETUP
+         * ========================================
+         */
+
+        if (action.equals(
+                "setcodewall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerPuzzleManager()
+                    .giveCodeWallSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setbossdropwall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getCrawlerPuzzleManager()
+                    .giveDropWallSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setlavapit"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            if (args.length < 3) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift item setlavapit <1|2|3>"
+                );
+
+                return true;
+            }
+
+            int pit;
+
+            try {
+
+                pit =
+                        Integer.parseInt(
+                                args[2]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cLava pit must be 1, 2, or 3."
+                );
+
+                return true;
+            }
+
+            if (pit < 1
+                    ||
+                    pit > 3) {
+
+                sender.sendMessage(
+                        "§cLava pit must be 1, 2, or 3."
+                );
+
+                return true;
+            }
+
+            plugin.getLavaCrawlerBossManager()
+                    .givePitSetter(
+                            player,
+                            pit
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setnethergatewall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getNetherBossGatewayManager()
+                    .giveGateWallSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setnetherbossdest"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getNetherBossGatewayManager()
+                    .giveDestinationSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setnetherbossdropwall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getNetherBossGatewayManager()
+                    .giveBossDropWallSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setnetherbossarena"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getNetherBossGatewayManager()
+                    .giveBossArenaSetter(
+                            player
+                    );
 
             return true;
         }
@@ -1608,6 +1921,34 @@ public class ShiftCommand
 
         sender.sendMessage(
                 "§e/shift item setspawn <1|2>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setcodewall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setbossdropwall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setlavapit <1|2|3>"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setnethergatewall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setnetherbossdest"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setnetherbossdropwall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setnetherbossarena"
         );
 
         sender.sendMessage(

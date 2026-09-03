@@ -31,7 +31,7 @@ public class ShiftTabCompleter implements TabCompleter {
 
         if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
             return filter(
-                    List.of("matrix", "sniper", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
+                    List.of("matrix", "sniper", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
                     args[1]
             );
         }
@@ -56,7 +56,7 @@ public class ShiftTabCompleter implements TabCompleter {
                             "drifterpin",
                             "drifterkill",
                             "drifter4spawn",
-                            "wavestart", "crawlerboss", "crawlerclear", "resetmatrix",
+                            "wavestart", "crawlerboss", "crawlerclear", "codepapers", "puzzlestart", "lavaboss", "netherboss", "boss2complete", "resetmatrix",
                             "resetroles",
                             "resetstory"
                     ),
@@ -92,6 +92,12 @@ public class ShiftTabCompleter implements TabCompleter {
                 && args[0].equalsIgnoreCase("item")
                 && args[1].equalsIgnoreCase("setcrawlerspawner")) {
             return filter(List.of("1", "2", "3", "4"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("setlavapit")) {
+            return filter(List.of("1", "2", "3"), args[2]);
         }
 
         if (args.length == 3

@@ -1069,7 +1069,33 @@ public class CrawlerManager implements Listener {
                 1.1f
         );
 
-        if (liveSpawners().isEmpty()) beginBossTransition();
+        if (liveSpawners()
+                .isEmpty()) {
+
+            /*
+             * ========================================
+             * NEW POST-SPAWNER FLOW
+             * ========================================
+             *
+             * The old spherical Great Crawler no longer begins
+             * here.
+             *
+             * Four destroyed spawners now lead into the numbered
+             * paper / code-wall puzzle. Boss 1 begins only after
+             * that puzzle and the second trigger wall.
+             */
+            waveActive =
+                    false;
+
+            removeNormalCrawlers();
+
+            plugin.getCrawlerPuzzleManager()
+                    .beginPuzzle(
+                            new HashSet<>(
+                                    encounterPlayers
+                            )
+                    );
+        }
     }
 
     /* =========================================================
@@ -1274,19 +1300,19 @@ public class CrawlerManager implements Listener {
        GREAT CRAWLER
        ========================================================= */
 
-    public boolean debugStartBoss(Player player) {
-        Location chamber = loadLocation(CHAMBER);
-        if (chamber == null) {
-            player.sendMessage("§cConfigure the Crawler boss chamber first.");
-            return false;
-        }
+    public boolean debugStartBoss(
+            Player player
+    ) {
 
-        encounterPlayers.add(player.getUniqueId());
-        removeNormalCrawlers();
-        removeFlyers();
-        removeBoss();
-        spawnBoss(chamber);
-        return true;
+        /*
+         * Compatibility shim:
+         * /shift debug crawlerboss now means the NEW Lava
+         * Crawler rather than the retired spherical boss.
+         */
+        return plugin.getLavaCrawlerBossManager()
+                .debugStartBoss(
+                        player
+                );
     }
 
     private void spawnBoss(Location chamberFloor) {
@@ -1660,50 +1686,15 @@ public class CrawlerManager implements Listener {
         });
 
         /*
-         * ========================================
-         * STORY COMPASS 6
-         * ========================================
+         * RETIRED GREAT-CRAWLER FINALE:
          *
-         * The old Story-Master tracking that used to belong
-         * to Compass 5 now begins here, after the Crawler boss.
+         * Story Compass 6 and the final Matrix message are no
+         * longer issued by this retired boss path.
+         *
+         * The real progression is now:
+         * Crawler spawners -> code puzzle -> Lava Crawler
+         * -> Nether Boss 2 -> Compass 6 / final Matrix message.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> {
-
-                            if (plugin.getCompassManager()
-                                    !=
-                                    null) {
-
-                                plugin.getCompassManager()
-                                        .issueStoryCompass(
-                                                6
-                                        );
-                            }
-
-                            forEachEncounterPlayer(
-                                    player -> {
-
-                                        player.sendTitle(
-                                                "§5§lUse the Matrix.",
-                                                "§dI've been waiting.",
-                                                10,
-                                                65,
-                                                20
-                                        );
-
-                                        player.playSound(
-                                                player.getLocation(),
-                                                Sound.BLOCK_BEACON_ACTIVATE,
-                                                1.6f,
-                                                0.7f
-                                        );
-                                    }
-                            );
-                        },
-                        70L
-                );
 
         plugin.getConfig().set(COMPLETED, true);
         plugin.saveConfig();

@@ -6,6 +6,12 @@ import org.spud114.shifter.listener.TeleportationMatrixListener;
 import org.spud114.shifter.listener.UnshiftListener;
 import org.spud114.shifter.listener.WalkerInputListener;
 import org.spud114.shifter.story.CrawlerManager;
+import org.spud114.shifter.story.CrawlerPuzzleManager;
+import org.spud114.shifter.story.LavaCrawlerBossManager;
+import org.spud114.shifter.story.NetherBossGatewayManager;
+import org.spud114.shifter.story.NetherTitanBossManager;
+import org.spud114.shifter.story.SurvivorRallyManager;
+import org.spud114.shifter.story.SniperSpoilerGuard;
 import org.spud114.shifter.story.DrifterManager;
 import org.spud114.shifter.story.FinaleManager;
 import org.spud114.shifter.story.ShifterStoryManager;
@@ -44,6 +50,18 @@ public final class Shifter
     private StoryRewardManager rewardManager;
 
     private CrawlerManager crawlerManager;
+
+    private CrawlerPuzzleManager crawlerPuzzleManager;
+
+    private LavaCrawlerBossManager lavaCrawlerBossManager;
+
+    private NetherBossGatewayManager netherBossGatewayManager;
+
+    private NetherTitanBossManager netherTitanBossManager;
+
+    private SurvivorRallyManager rallyManager;
+
+    private SniperSpoilerGuard sniperSpoilerGuard;
 
     private DrifterManager drifterManager;
 
@@ -135,6 +153,37 @@ public final class Shifter
 
         crawlerManager =
                 new CrawlerManager(
+                        this
+                );
+
+        crawlerPuzzleManager =
+                new CrawlerPuzzleManager(
+                        this
+                );
+
+        lavaCrawlerBossManager =
+                new LavaCrawlerBossManager(
+                        this
+                );
+
+        netherBossGatewayManager =
+                new NetherBossGatewayManager(
+                        this
+                );
+
+        netherTitanBossManager =
+                new NetherTitanBossManager(
+                        this
+                );
+
+        rallyManager =
+                new SurvivorRallyManager(
+                        this,
+                        storyManager
+                );
+
+        sniperSpoilerGuard =
+                new SniperSpoilerGuard(
                         this
                 );
 
@@ -356,6 +405,48 @@ public final class Shifter
         getServer()
                 .getPluginManager()
                 .registerEvents(
+                        crawlerPuzzleManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        lavaCrawlerBossManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        netherBossGatewayManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        netherTitanBossManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        rallyManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        sniperSpoilerGuard,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
                         new WalkerHitListener(),
                         this
                 );
@@ -381,6 +472,16 @@ public final class Shifter
                             drifterManager.tick();
 
                             crawlerManager.tick();
+
+                            crawlerPuzzleManager.tick();
+
+                            lavaCrawlerBossManager.tick();
+
+                            netherTitanBossManager.tick();
+
+                            rallyManager.tick();
+
+                            sniperSpoilerGuard.tick();
 
                             storyIntroManager.tick();
 
@@ -438,11 +539,20 @@ public final class Shifter
             storyIntroManager.shutdown();
         }
 
-
         /*
          * Runtime objects are explicitly removed even though
          * Drifter entities are also marked persistent=false.
          */
+
+        if (netherTitanBossManager != null) {
+
+            netherTitanBossManager.shutdown();
+        }
+
+        if (lavaCrawlerBossManager != null) {
+
+            lavaCrawlerBossManager.shutdown();
+        }
 
         if (crawlerManager != null) {
 
@@ -533,6 +643,31 @@ public final class Shifter
     public StoryRewardManager getRewardManager() {
 
         return rewardManager;
+    }
+
+    public CrawlerPuzzleManager getCrawlerPuzzleManager() {
+
+        return crawlerPuzzleManager;
+    }
+
+    public LavaCrawlerBossManager getLavaCrawlerBossManager() {
+
+        return lavaCrawlerBossManager;
+    }
+
+    public NetherBossGatewayManager getNetherBossGatewayManager() {
+
+        return netherBossGatewayManager;
+    }
+
+    public NetherTitanBossManager getNetherTitanBossManager() {
+
+        return netherTitanBossManager;
+    }
+
+    public SurvivorRallyManager getRallyManager() {
+
+        return rallyManager;
     }
 
     public CrawlerManager getCrawlerManager() {

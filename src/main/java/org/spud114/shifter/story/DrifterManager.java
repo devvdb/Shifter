@@ -1103,6 +1103,16 @@ public class DrifterManager implements Listener {
         }
 
         /*
+         * Second miniboss Phase 2:
+         * the Technician drags the flying Bedrock Titan head
+         * down into the axe/Mace melee window.
+         */
+        if (plugin.getNetherTitanBossManager() != null
+                && plugin.getNetherTitanBossManager().tryUseMagnet(player)) {
+            return;
+        }
+
+        /*
          * The same Technician Magnet is used against the
          * Great Crawler. Let that encounter consume the
          * Magnet action before Drifter logic runs.

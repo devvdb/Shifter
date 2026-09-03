@@ -1198,10 +1198,44 @@ public class StoryIntroManager
          * The same selected point becomes their actual
          * respawn location for the current story run.
          */
-        Location spawn =
-                getAssignedStorySpawn(
-                        player
-                );
+        Location spawn;
+
+        /*
+         * Before the Matrix is ever used, use the original
+         * random Story Spawn 1 / Story Spawn 2 assignment.
+         *
+         * After the first Matrix use, even a brand-new player
+         * finishing the intro joins near the current Survivors
+         * instead of being sent back to the old opening spawn.
+         */
+        if (plugin.getRallyManager()
+                !=
+                null
+                &&
+                plugin.getRallyManager()
+                        .isRallyModeActive()) {
+
+            spawn =
+                    plugin.getRallyManager()
+                            .getRallyLocation(
+                                    player
+                            );
+
+        } else {
+
+            spawn =
+                    getAssignedStorySpawn(
+                            player
+                    );
+        }
+
+        if (spawn == null) {
+
+            spawn =
+                    getAssignedStorySpawn(
+                            player
+                    );
+        }
 
         player.setRespawnLocation(
                 spawn,
