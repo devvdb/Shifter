@@ -10,6 +10,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.spud114.shifter.story.ShifterStoryManager;
+import org.spud114.shifter.story.DuneDimensionManager;
 import org.spud114.shifter.walker.Walker;
 import org.spud114.shifter.walker.combat.WalkerCombat;
 
@@ -204,6 +205,23 @@ public class ShiftCommand
         if (args.length < 2) {
 
             sendDebugUsage(
+                    player
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
+         * BLACK-DUNES STORY DIMENSION
+         * ========================================
+         */
+        if (args[1].equalsIgnoreCase(
+                "dunes"
+        )) {
+
+            DuneDimensionManager.toggle(
+                    plugin,
                     player
             );
 
@@ -655,6 +673,18 @@ public class ShiftCommand
         }
 
         if (args[1].equalsIgnoreCase(
+                "lavakill"
+        )) {
+
+            plugin.getLavaCrawlerBossManager()
+                    .debugKillBoss(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
                 "netherboss"
         )) {
 
@@ -998,7 +1028,15 @@ public class ShiftCommand
         );
 
         player.sendMessage(
+                "§e/shift debug dunes"
+        );
+
+        player.sendMessage(
                 "§e/shift debug lavaboss"
+        );
+
+        player.sendMessage(
+                "§e/shift debug lavakill"
         );
 
         player.sendMessage(

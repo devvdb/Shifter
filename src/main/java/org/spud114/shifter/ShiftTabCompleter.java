@@ -56,7 +56,7 @@ public class ShiftTabCompleter implements TabCompleter {
                             "drifterpin",
                             "drifterkill",
                             "drifter4spawn",
-                            "wavestart", "crawlerboss", "crawlerclear", "codepapers", "puzzlestart", "lavaboss", "netherboss", "boss2complete", "resetmatrix",
+                            "wavestart", "crawlerboss", "crawlerclear", "codepapers", "puzzlestart", "dunes", "lavaboss", "lavakill", "netherboss", "boss2complete", "resetmatrix",
                             "resetroles",
                             "resetstory"
                     ),

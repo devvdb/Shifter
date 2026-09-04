@@ -41,7 +41,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * - NO planted/procedural legs.
  * - Three configurable lava pits.
- * - Jumps from pit to pit once per minute.
+ * - Jumps from pit to pit after about 18 seconds submerged.
  * - Grab/drag attack.
  * - Airborne magma spray + expanding jump-over ring.
  * - Bow/crossbow/snowball vulnerability in the airborne attack.
@@ -69,7 +69,7 @@ public class LavaCrawlerBossManager
             700.0;
 
     private static final int PIT_WAIT_TICKS =
-            20 * 60;
+            20 * 18;
 
     private static final int RISE_TICKS =
             30;
@@ -78,7 +78,7 @@ public class LavaCrawlerBossManager
             20 * 5;
 
     private static final int TRAVEL_TICKS =
-            45;
+            60;
 
     private static final int AIR_HOLD_TICKS =
             20 * 7;
@@ -88,6 +88,21 @@ public class LavaCrawlerBossManager
 
     private static final double ATTACK_HEIGHT =
             10.0;
+
+    private static final double SUBMERGED_DEPTH =
+            0.85;
+
+    private static final double SUBMERGED_BOW_DAMAGE =
+            4.0;
+
+    private static final double SUBMERGED_SNOWBALL_DAMAGE =
+            10.0;
+
+    private static final double MODEL_TOP_CLEARANCE =
+            4.35;
+
+    private static final double MODEL_SIDE_CLEARANCE =
+            1.75;
 
     private static final double GRAB_RANGE =
             20.0;
@@ -108,7 +123,7 @@ public class LavaCrawlerBossManager
             30.0;
 
     private static final double MODEL_SCALE =
-            5.5;
+            2.50;
 
     private record ModelPart(
             Material material,
@@ -218,6 +233,13 @@ public class LavaCrawlerBossManager
 
     private Location stateStart;
 
+    /*
+     * Fixed point used while the boss is actually hovering.
+     * This prevents AIRBORNE from accumulating tiny relative
+     * movement and keeps the boss visibly above the lava pit.
+     */
+    private Location airborneAnchor;
+
     private UUID grabbedPlayer;
 
     private boolean grabBroken;
@@ -228,6 +250,10 @@ public class LavaCrawlerBossManager
             new HashMap<>();
 
     private double animationPhase;
+
+    private Location previousBossLocation;
+
+    private float movementPitch;
 
     public LavaCrawlerBossManager(
             Shifter plugin
@@ -436,6 +462,48 @@ public class LavaCrawlerBossManager
         );
 
         startBoss();
+
+        return true;
+    }
+
+    public boolean debugKillBoss(
+            Player player
+    ) {
+
+        if (state
+                ==
+                State.DEAD) {
+
+            player.sendMessage(
+                    "§cNo active Lava Crawler to kill."
+            );
+
+            return false;
+        }
+
+        /*
+         * Debug must be safe from ANY state, including states
+         * where no grab target exists.
+         */
+        grabbedPlayer =
+                null;
+
+        grabBroken =
+                false;
+
+        health =
+                0;
+
+        if (state
+                !=
+                State.DYING) {
+
+            beginDeath();
+        }
+
+        player.sendMessage(
+                "§6DEBUG: §fLava Crawler death sequence started."
+        );
 
         return true;
     }
@@ -734,6 +802,9 @@ public class LavaCrawlerBossManager
         jumpNumber =
                 0;
 
+        airborneAnchor =
+                null;
+
         state =
                 State.SUBMERGED;
 
@@ -755,9 +826,15 @@ public class LavaCrawlerBossManager
                 pit.clone()
                         .add(
                                 0,
-                                -2.5,
+                                -SUBMERGED_DEPTH,
                                 0
                         );
+
+        previousBossLocation =
+                bossLocation.clone();
+
+        movementPitch =
+                0.0f;
 
         spawnBossModel(
                 bossLocation
@@ -810,6 +887,15 @@ public class LavaCrawlerBossManager
         animationPhase +=
                 0.16;
 
+        Location beforeMovement =
+                bossLocation == null
+                        ?
+                        null
+                        :
+                        bossLocation.clone();
+
+        checkNearbyProjectiles();
+
         switch (state) {
 
             case SUBMERGED ->
@@ -846,6 +932,23 @@ public class LavaCrawlerBossManager
         if (state
                 !=
                 State.DEAD) {
+
+            if (beforeMovement != null
+                    &&
+                    bossLocation != null) {
+
+                updateMovementPitch(
+                        beforeMovement,
+                        bossLocation
+                );
+            }
+
+            previousBossLocation =
+                    bossLocation == null
+                            ?
+                            null
+                            :
+                            bossLocation.clone();
 
             updateBossVisual();
 
@@ -968,17 +1071,24 @@ public class LavaCrawlerBossManager
                                 (double) RISE_TICKS
                 );
 
+        double safeHeight =
+                getSafeAttackHeight(
+                        pit
+                );
+
         bossLocation =
-                interpolate(
-                        stateStart,
-                        pit.clone()
-                                .add(
-                                        0,
-                                        ATTACK_HEIGHT,
-                                        0
-                                ),
-                        smoothStep(
-                                t
+                capBossToCeiling(
+                        interpolate(
+                                stateStart,
+                                pit.clone()
+                                        .add(
+                                                0,
+                                                safeHeight,
+                                                0
+                                        ),
+                                smoothStep(
+                                        t
+                                )
                         )
                 );
 
@@ -1032,17 +1142,73 @@ public class LavaCrawlerBossManager
             return;
         }
 
-        Location hold =
+        /*
+         * IMPORTANT:
+         * Do NOT teleport-lock the victim.
+         *
+         * The old version teleported them every tick directly
+         * under the boss, which made them unable to move and
+         * could bury them in the floor. Instead, the grab acts
+         * like a soft tether. The player can still strafe,
+         * jump, turn, and swing their sword to break free.
+         */
+        Location tetherPoint =
                 bossLocation.clone()
                         .add(
                                 0,
-                                -1.2,
+                                -Math.max(
+                                        2.1,
+                                        MODEL_SCALE * 0.72
+                                ),
                                 0
                         );
 
-        grabbed.teleport(
-                hold
-        );
+        Vector pull =
+                tetherPoint.toVector()
+                        .subtract(
+                                grabbed.getLocation()
+                                        .toVector()
+                        );
+
+        double distance =
+                pull.length();
+
+        if (distance
+                >
+                1.8) {
+
+            Vector velocity =
+                    pull.normalize()
+                            .multiply(
+                                    Math.min(
+                                            0.28,
+                                            distance * 0.055
+                                    )
+                            );
+
+            /*
+             * Never force the player downward into the floor.
+             */
+            velocity.setY(
+                    Math.max(
+                            -0.04,
+                            Math.min(
+                                    0.18,
+                                    velocity.getY()
+                            )
+                    )
+            );
+
+            grabbed.setVelocity(
+                    grabbed.getVelocity()
+                            .multiply(
+                                    0.65
+                            )
+                            .add(
+                                    velocity
+                            )
+            );
+        }
 
         grabbed.setFallDistance(
                 0
@@ -1095,11 +1261,16 @@ public class LavaCrawlerBossManager
                 );
 
         bossLocation =
-                arcTravel(
-                        stateStart,
-                        target,
-                        t,
-                        5.0
+                capBossToCeiling(
+                        arcTravel(
+                                stateStart,
+                                target,
+                                t,
+                                getSafeTravelArcHeight(
+                                        stateStart,
+                                        target
+                                )
+                        )
                 );
 
         Player grabbed =
@@ -1179,15 +1350,28 @@ public class LavaCrawlerBossManager
                                 (double) RISE_TICKS
                 );
 
+        double safeHeight =
+                getSafeAttackHeight(
+                        pit
+                );
+
+        /*
+         * Rise visibly out of the actual configured lava pit.
+         * No X/Z snapping: the root remains centered over that
+         * pit while Y moves continuously every tick.
+         */
+        Location target =
+                pit.clone()
+                        .add(
+                                0,
+                                safeHeight,
+                                0
+                        );
+
         bossLocation =
                 interpolate(
                         stateStart,
-                        pit.clone()
-                                .add(
-                                        0,
-                                        ATTACK_HEIGHT,
-                                        0
-                                ),
+                        target,
                         smoothStep(
                                 t
                         )
@@ -1197,32 +1381,74 @@ public class LavaCrawlerBossManager
                 >=
                 RISE_TICKS) {
 
+            airborneAnchor =
+                    target.clone();
+
+            bossLocation =
+                    airborneAnchor.clone();
+
             state =
                     State.AIRBORNE;
 
             stateTicks =
                     0;
 
+            movementPitch =
+                    0;
+
             broadcast(
                     "§e§lAIRBORNE! §fBows and snowballs can hurt it now."
             );
+
+            bossLocation.getWorld()
+                    .playSound(
+                            bossLocation,
+                            Sound.ENTITY_SQUID_SQUIRT,
+                            1.6f,
+                            0.7f
+                    );
         }
     }
 
     private void tickAirborne() {
 
+        if (airborneAnchor == null) {
+
+            airborneAnchor =
+                    bossLocation.clone();
+        }
+
         /*
-         * Float upright with a slight squid-like pulse.
+         * Float around a FIXED point above the pit. The old
+         * implementation repeatedly added to bossLocation,
+         * which could make the visible result look stationary
+         * or drift back into the pit.
          */
-        bossLocation.add(
-                0,
-                Math.sin(
-                        animationPhase
-                )
-                        *
-                        0.018,
-                0
-        );
+        bossLocation =
+                airborneAnchor.clone()
+                        .add(
+                                Math.cos(
+                                        animationPhase * 0.55
+                                )
+                                        *
+                                        0.45,
+                                Math.sin(
+                                        animationPhase
+                                )
+                                        *
+                                        0.30,
+                                Math.sin(
+                                        animationPhase * 0.55
+                                )
+                                        *
+                                        0.45
+                        );
+
+        /*
+         * Airborne posture is upright.
+         */
+        movementPitch *=
+                0.72f;
 
         if (stateTicks
                 ==
@@ -1250,12 +1476,40 @@ public class LavaCrawlerBossManager
 
         ringHitGeneration++;
 
+        lastRingHit.clear();
+
         broadcast(
                 "§c§lJUMP THE RING!"
         );
+
+        bossLocation.getWorld()
+                .playSound(
+                        bossLocation,
+                        Sound.BLOCK_BEACON_ACTIVATE,
+                        1.6f,
+                        0.55f
+                );
     }
 
     private void tickRing() {
+
+        /*
+         * Keep the boss hovering while the ring expands.
+         */
+        if (airborneAnchor != null) {
+
+            bossLocation =
+                    airborneAnchor.clone()
+                            .add(
+                                    0,
+                                    Math.sin(
+                                            animationPhase
+                                    )
+                                            *
+                                            0.18,
+                                    0
+                            );
+        }
 
         double t =
                 Math.min(
@@ -1279,18 +1533,24 @@ public class LavaCrawlerBossManager
         Location center =
                 bossLocation.clone();
 
-        double floorY =
+        double referenceFloor =
                 arenaFloorY();
 
-        renderRing(
+        /*
+         * Every point of the beam independently samples the
+         * terrain beneath it. The visual ring therefore climbs
+         * hills, stairs, ledges, etc. rather than living on one
+         * flat Y plane.
+         */
+        renderTerrainFollowingRing(
                 center,
-                floorY + 0.35,
+                referenceFloor,
                 radius
         );
 
-        damageRingCrossings(
+        damageTerrainFollowingRing(
                 center,
-                floorY,
+                referenceFloor,
                 radius
         );
 
@@ -1314,18 +1574,32 @@ public class LavaCrawlerBossManager
 
         stateStart =
                 bossLocation.clone();
+
+        /*
+         * Force the destination to be the configured target pit
+         * itself. This is the other half of making the whole
+         * jump visible rather than looking like a teleport.
+         */
+        airborneAnchor =
+                null;
     }
 
     private void tickTravel() {
 
-        Location target =
+        Location targetPitLocation =
                 getPit(
                         targetPit
-                )
-                        .clone()
+                );
+
+        if (targetPitLocation == null) {
+            return;
+        }
+
+        Location target =
+                targetPitLocation.clone()
                         .add(
                                 0,
-                                -2.5,
+                                -SUBMERGED_DEPTH,
                                 0
                         );
 
@@ -1337,12 +1611,25 @@ public class LavaCrawlerBossManager
                                 (double) TRAVEL_TICKS
                 );
 
+        double arcHeight =
+                getSafeTravelArcHeight(
+                        stateStart,
+                        target
+                );
+
+        /*
+         * Continuous X/Y/Z parabolic travel:
+         *
+         * current pit -> up/forward -> down into target pit.
+         *
+         * There is no final X/Z teleport.
+         */
         bossLocation =
                 arcTravel(
                         stateStart,
                         target,
                         t,
-                        5.5
+                        arcHeight
                 );
 
         if (stateTicks
@@ -1351,6 +1638,9 @@ public class LavaCrawlerBossManager
 
             return;
         }
+
+        bossLocation =
+                target.clone();
 
         finishAtTargetPit();
     }
@@ -1367,7 +1657,7 @@ public class LavaCrawlerBossManager
                         .clone()
                         .add(
                                 0,
-                                -2.5,
+                                -SUBMERGED_DEPTH,
                                 0
                         );
 
@@ -1477,6 +1767,19 @@ public class LavaCrawlerBossManager
 
     private void releaseGrab() {
 
+        /*
+         * Bukkit.getPlayer(UUID) rejects null. Debug-kill and
+         * normal non-grab attacks legitimately reach here with
+         * no grabbed player.
+         */
+        if (grabbedPlayer == null) {
+
+            grabBroken =
+                    false;
+
+            return;
+        }
+
         Player grabbed =
                 Bukkit.getPlayer(
                         grabbedPlayer
@@ -1540,7 +1843,11 @@ public class LavaCrawlerBossManager
                 &&
                 state
                         !=
-                        State.RING) {
+                        State.RING
+                &&
+                state
+                        !=
+                        State.SUBMERGED) {
 
             return;
         }
@@ -1551,7 +1858,13 @@ public class LavaCrawlerBossManager
                 instanceof Snowball) {
 
             damage =
-                    SNOWBALL_DAMAGE;
+                    state
+                            ==
+                            State.SUBMERGED
+                            ?
+                            SUBMERGED_SNOWBALL_DAMAGE
+                            :
+                            SNOWBALL_DAMAGE;
 
         } else if (event.getEntity()
                 instanceof AbstractArrow arrow) {
@@ -1571,7 +1884,13 @@ public class LavaCrawlerBossManager
              * extended later for exact crossbow damage.
              */
             damage =
-                    BOW_DAMAGE;
+                    state
+                            ==
+                            State.SUBMERGED
+                            ?
+                            SUBMERGED_BOW_DAMAGE
+                            :
+                            BOW_DAMAGE;
 
         } else {
 
@@ -1596,7 +1915,11 @@ public class LavaCrawlerBossManager
                 ||
                 state
                         ==
-                        State.RING) {
+                        State.RING
+                ||
+                state
+                        ==
+                        State.SUBMERGED) {
 
             damageBoss(
                     damage <= 0
@@ -1720,9 +2043,9 @@ public class LavaCrawlerBossManager
         }
     }
 
-    private void renderRing(
+    private void renderTerrainFollowingRing(
             Location center,
-            double y,
+            double referenceFloorY,
             double radius
     ) {
 
@@ -1731,11 +2054,11 @@ public class LavaCrawlerBossManager
 
         int points =
                 Math.max(
-                        30,
+                        48,
                         (int) (
                                 radius
                                         *
-                                        4
+                                        7
                         )
                 );
 
@@ -1752,41 +2075,72 @@ public class LavaCrawlerBossManager
                             /
                             points;
 
+            double x =
+                    center.getX()
+                            +
+                            Math.cos(
+                                    angle
+                            )
+                                    *
+                                    radius;
+
+            double z =
+                    center.getZ()
+                            +
+                            Math.sin(
+                                    angle
+                            )
+                                    *
+                                    radius;
+
+            double surfaceY =
+                    findRingSurfaceY(
+                            world,
+                            x,
+                            z,
+                            referenceFloorY,
+                            center.getY()
+                    );
+
             Location point =
                     new Location(
                             world,
-                            center.getX()
+                            x,
+                            surfaceY
                                     +
-                                    Math.cos(
-                                            angle
-                                    )
-                                            *
-                                            radius,
-                            y,
-                            center.getZ()
-                                    +
-                                    Math.sin(
-                                            angle
-                                    )
-                                            *
-                                            radius
+                                    0.35,
+                            z
                     );
 
+            /*
+             * Dense dual-particle line so it is visibly a beam
+             * rather than a sparse handful of particles.
+             */
             world.spawnParticle(
                     Particle.FLAME,
                     point,
+                    2,
+                    0.03,
+                    0.03,
+                    0.03,
+                    0
+            );
+
+            world.spawnParticle(
+                    Particle.ELECTRIC_SPARK,
+                    point,
                     1,
-                    0,
-                    0,
-                    0,
+                    0.02,
+                    0.02,
+                    0.02,
                     0
             );
         }
     }
 
-    private void damageRingCrossings(
+    private void damageTerrainFollowingRing(
             Location center,
-            double floorY,
+            double referenceFloorY,
             double radius
     ) {
 
@@ -1820,7 +2174,7 @@ public class LavaCrawlerBossManager
                             radius
             )
                     >
-                    1.25) {
+                    1.35) {
 
                 continue;
             }
@@ -1835,19 +2189,36 @@ public class LavaCrawlerBossManager
                 continue;
             }
 
+            double localBeamSurfaceY =
+                    findRingSurfaceY(
+                            player.getWorld(),
+                            player.getLocation()
+                                    .getX(),
+                            player.getLocation()
+                                    .getZ(),
+                            referenceFloorY,
+                            center.getY()
+                    );
+
+            double beamY =
+                    localBeamSurfaceY
+                            +
+                            0.35;
+
             /*
-             * Jumping raises the player's feet enough to clear
-             * the low horizontal ring.
+             * The threat follows terrain. Jumping means the
+             * player's feet have cleared THIS LOCAL section of
+             * the beam, not some one-size-fits-all arena Y.
              */
-            boolean jumped =
+            boolean clearedBeam =
                     player.getLocation()
                             .getY()
                             >
-                            floorY
+                            beamY
                                     +
-                                    1.05;
+                                    0.95;
 
-            if (jumped) {
+            if (clearedBeam) {
                 continue;
             }
 
@@ -1860,17 +2231,125 @@ public class LavaCrawlerBossManager
                     RING_DAMAGE
             );
 
+            Vector knock =
+                    player.getLocation()
+                            .toVector()
+                            .subtract(
+                                    center.toVector()
+                            );
+
+            knock.setY(
+                    0
+            );
+
+            if (knock.lengthSquared()
+                    <
+                    0.001) {
+
+                knock =
+                        new Vector(
+                                1,
+                                0,
+                                0
+                        );
+            }
+
+            knock.normalize()
+                    .multiply(
+                            0.55
+                    );
+
+            knock.setY(
+                    0.25
+            );
+
             player.setVelocity(
                     player.getVelocity()
                             .add(
-                                    new Vector(
-                                            0,
-                                            0.28,
-                                            0
-                                    )
+                                    knock
                             )
             );
         }
+    }
+
+    /*
+     * Find the top walkable surface for ONE point on the ring.
+     *
+     * We deliberately search only below the boss and around the
+     * arena's ordinary floor band so the ceiling is not mistaken
+     * for terrain.
+     */
+    private double findRingSurfaceY(
+            World world,
+            double x,
+            double z,
+            double referenceFloorY,
+            double bossY
+    ) {
+
+        int blockX =
+                (int) Math.floor(
+                        x
+                );
+
+        int blockZ =
+                (int) Math.floor(
+                        z
+                );
+
+        int highestAllowed =
+                (int) Math.floor(
+                        Math.min(
+                                bossY - 2.0,
+                                referenceFloorY + 10.0
+                        )
+                );
+
+        int lowestAllowed =
+                (int) Math.floor(
+                        Math.max(
+                                world.getMinHeight() + 1,
+                                referenceFloorY - 12.0
+                        )
+                );
+
+        for (int y = highestAllowed;
+             y >= lowestAllowed;
+             y--) {
+
+            Material floor =
+                    world.getBlockAt(
+                                    blockX,
+                                    y,
+                                    blockZ
+                            )
+                            .getType();
+
+            if (!floor.isSolid()) {
+                continue;
+            }
+
+            /*
+             * Prefer exposed top surfaces. This prevents a
+             * buried solid block from making the beam run
+             * through a wall interior.
+             */
+            if (!world.getBlockAt(
+                            blockX,
+                            y + 1,
+                            blockZ
+                    )
+                    .isPassable()) {
+
+                continue;
+            }
+
+            return y
+                    +
+                    1.0;
+        }
+
+        return referenceFloorY;
     }
 
     /*
@@ -2274,11 +2753,11 @@ public class LavaCrawlerBossManager
         );
 
         hitbox.setInteractionWidth(
-                9.0f
+                6.0f
         );
 
         hitbox.setInteractionHeight(
-                8.0f
+                5.5f
         );
 
         hitbox.setResponsive(
@@ -2305,13 +2784,16 @@ public class LavaCrawlerBossManager
          * - each former leg chain trails with a phase offset
          * - NO feet are planted and no CrawlerLeg objects exist
          */
-        double bodyPitch =
-                Math.sin(
-                        animationPhase
-                )
-                        *
-                        0.10;
-
+        /*
+         * Squid-style launch orientation.
+         *
+         * While rising / diving / travelling, pitch the whole
+         * body in the direction of travel instead of merely
+         * wiggling around a fixed orientation.
+         *
+         * Once it reaches its attack-hover state, it rights
+         * itself before spraying magma and creating the ring.
+         */
         boolean upright =
                 state
                         ==
@@ -2323,16 +2805,31 @@ public class LavaCrawlerBossManager
                         ||
                         state
                                 ==
-                                State.GRAB_HOLD;
+                                State.GRAB_HOLD
+                        ||
+                        state
+                                ==
+                                State.SUBMERGED;
+
+        float pulse =
+                (float) (
+                        Math.sin(
+                                animationPhase
+                        )
+                                *
+                                0.055
+                );
 
         Quaternionf bodyRotation =
                 new Quaternionf()
                         .rotateX(
                                 upright
                                         ?
-                                        0
+                                        pulse
                                         :
-                                        (float) bodyPitch
+                                        movementPitch
+                                        +
+                                        pulse
                         );
 
         for (RenderedPart rendered :
@@ -2478,6 +2975,449 @@ public class LavaCrawlerBossManager
             hitbox.teleport(
                     bossLocation
             );
+        }
+    }
+
+    /*
+     * ========================================
+     * CEILING-AWARE SQUID MOVEMENT
+     * ========================================
+     */
+
+    private double getSafeAttackHeight(
+            Location pit
+    ) {
+
+        if (pit == null
+                ||
+                pit.getWorld() == null) {
+
+            return 4.0;
+        }
+
+        int ceilingY =
+                findCeilingY(
+                        pit,
+                        28
+                );
+
+        if (ceilingY
+                ==
+                Integer.MAX_VALUE) {
+
+            return ATTACK_HEIGHT;
+        }
+
+        double rootMaximum =
+                ceilingY
+                        -
+                        MODEL_TOP_CLEARANCE
+                        -
+                        pit.getY();
+
+        return Math.max(
+                3.0,
+                Math.min(
+                        ATTACK_HEIGHT,
+                        rootMaximum
+                )
+        );
+    }
+
+    private double getSafeTravelArcHeight(
+            Location start,
+            Location end
+    ) {
+
+        if (start == null
+                ||
+                end == null
+                ||
+                start.getWorld()
+                        !=
+                        end.getWorld()) {
+
+            return 2.5;
+        }
+
+        /*
+         * Desired visible leap. Then sample the ENTIRE path
+         * and reduce it only if an actual overhead block would
+         * be struck.
+         */
+        double allowedArc =
+                5.0;
+
+        for (int sample = 1;
+             sample < 10;
+             sample++) {
+
+            double t =
+                    sample
+                            /
+                            10.0;
+
+            Location linear =
+                    interpolate(
+                            start,
+                            end,
+                            t
+                    );
+
+            int ceilingY =
+                    findCeilingY(
+                            linear,
+                            18
+                    );
+
+            if (ceilingY
+                    ==
+                    Integer.MAX_VALUE) {
+
+                continue;
+            }
+
+            double sine =
+                    Math.sin(
+                            Math.PI
+                                    *
+                                    t
+                    );
+
+            if (sine
+                    <
+                    0.05) {
+
+                continue;
+            }
+
+            double maximumRootY =
+                    ceilingY
+                            -
+                            MODEL_TOP_CLEARANCE;
+
+            double possibleArc =
+                    (
+                            maximumRootY
+                                    -
+                                    linear.getY()
+                    )
+                            /
+                            sine;
+
+            allowedArc =
+                    Math.min(
+                            allowedArc,
+                            possibleArc
+                    );
+        }
+
+        return Math.max(
+                1.25,
+                allowedArc
+        );
+    }
+
+    private Location capBossToCeiling(
+            Location candidate
+    ) {
+
+        if (candidate == null
+                ||
+                candidate.getWorld() == null) {
+
+            return candidate;
+        }
+
+        int ceilingY =
+                findCeilingY(
+                        candidate,
+                        18
+                );
+
+        if (ceilingY
+                ==
+                Integer.MAX_VALUE) {
+
+            return candidate;
+        }
+
+        double maximumRootY =
+                ceilingY
+                        -
+                        MODEL_TOP_CLEARANCE;
+
+        if (candidate.getY()
+                >
+                maximumRootY) {
+
+            candidate.setY(
+                    maximumRootY
+            );
+        }
+
+        return candidate;
+    }
+
+    private int findCeilingY(
+            Location location,
+            int searchBlocks
+    ) {
+
+        World world =
+                location.getWorld();
+
+        int startY =
+                Math.max(
+                        world.getMinHeight(),
+                        location.getBlockY()
+                                +
+                                2
+                );
+
+        int endY =
+                Math.min(
+                        world.getMaxHeight() - 1,
+                        startY
+                                +
+                                searchBlocks
+                );
+
+        /*
+         * The previous implementation searched a very wide
+         * square and treated SIDE WALLS as a ceiling. That was
+         * why a boss in a room could calculate almost no rise
+         * and appear to remain inside its lava pit.
+         *
+         * Only sample the boss's compact overhead footprint.
+         */
+        int radius =
+                Math.max(
+                        0,
+                        (int) Math.floor(
+                                MODEL_SIDE_CLEARANCE
+                        )
+                );
+
+        int baseX =
+                location.getBlockX();
+
+        int baseZ =
+                location.getBlockZ();
+
+        for (int y = startY;
+             y <= endY;
+             y++) {
+
+            for (int x = baseX - radius;
+                 x <= baseX + radius;
+                 x++) {
+
+                for (int z = baseZ - radius;
+                     z <= baseZ + radius;
+                     z++) {
+
+                    if (world.getBlockAt(
+                                    x,
+                                    y,
+                                    z
+                            )
+                            .getType()
+                            .isSolid()) {
+
+                        return y;
+                    }
+                }
+            }
+        }
+
+        return Integer.MAX_VALUE;
+    }
+
+    private void updateMovementPitch(
+            Location before,
+            Location after
+    ) {
+
+        Vector movement =
+                after.toVector()
+                        .subtract(
+                                before.toVector()
+                        );
+
+        if (movement.lengthSquared()
+                <
+                0.00001) {
+
+            movementPitch *=
+                    0.85f;
+
+            return;
+        }
+
+        double horizontal =
+                Math.sqrt(
+                        movement.getX()
+                                *
+                                movement.getX()
+                                +
+                                movement.getZ()
+                                        *
+                                        movement.getZ()
+                );
+
+        /*
+         * Negative pitch while erupting upward, positive while
+         * diving down — like a squid/sea creature arcing
+         * through the air.
+         */
+        float desired =
+                (float) -Math.atan2(
+                        movement.getY(),
+                        Math.max(
+                                0.01,
+                                horizontal
+                        )
+                );
+
+        movementPitch =
+                movementPitch
+                        *
+                        0.68f
+                        +
+                        desired
+                                *
+                                0.32f;
+    }
+
+    /*
+     * ========================================
+     * PROJECTILE PROXIMITY DAMAGE
+     * ========================================
+     *
+     * Interaction entities are reliable for melee, but
+     * projectile hit callbacks against them vary by server
+     * implementation. Scan nearby arrows/snowballs so the boss
+     * is actually hittable in SUBMERGED and AIR attack states.
+     */
+
+    private void checkNearbyProjectiles() {
+
+        if (bossLocation == null
+                ||
+                bossLocation.getWorld() == null) {
+
+            return;
+        }
+
+        boolean vulnerable =
+                state
+                        ==
+                        State.SUBMERGED
+                        ||
+                        state
+                                ==
+                                State.AIRBORNE
+                        ||
+                        state
+                                ==
+                                State.RING;
+
+        if (!vulnerable) {
+            return;
+        }
+
+        Location hitCenter =
+                bossLocation.clone()
+                        .add(
+                                0,
+                                MODEL_SCALE * 0.75,
+                                0
+                        );
+
+        double hitRadius =
+                state
+                        ==
+                        State.SUBMERGED
+                        ?
+                        4.2
+                        :
+                        5.5;
+
+        for (AbstractArrow arrow :
+                new ArrayList<>(
+                        hitCenter.getWorld()
+                                .getEntitiesByClass(
+                                        AbstractArrow.class
+                                )
+                )) {
+
+            if (!arrow.isValid()
+                    ||
+                    arrow.getLocation()
+                            .distanceSquared(
+                                    hitCenter
+                            )
+                            >
+                            hitRadius
+                                    *
+                                    hitRadius) {
+
+                continue;
+            }
+
+            if (!(arrow.getShooter()
+                    instanceof Player)) {
+
+                continue;
+            }
+
+            damageBoss(
+                    state
+                            ==
+                            State.SUBMERGED
+                            ?
+                            SUBMERGED_BOW_DAMAGE
+                            :
+                            BOW_DAMAGE
+            );
+
+            arrow.remove();
+        }
+
+        for (Snowball snowball :
+                new ArrayList<>(
+                        hitCenter.getWorld()
+                                .getEntitiesByClass(
+                                        Snowball.class
+                                )
+                )) {
+
+            if (!snowball.isValid()
+                    ||
+                    snowball.getLocation()
+                            .distanceSquared(
+                                    hitCenter
+                            )
+                            >
+                            hitRadius
+                                    *
+                                    hitRadius) {
+
+                continue;
+            }
+
+            damageBoss(
+                    state
+                            ==
+                            State.SUBMERGED
+                            ?
+                            SUBMERGED_SNOWBALL_DAMAGE
+                            :
+                            SNOWBALL_DAMAGE
+            );
+
+            snowball.remove();
         }
     }
 
@@ -3144,6 +4084,9 @@ public class LavaCrawlerBossManager
         participants.clear();
 
         grabbedPlayer =
+                null;
+
+        airborneAnchor =
                 null;
 
         plugin.getConfig()

@@ -9,6 +9,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
@@ -1963,6 +1964,37 @@ public class NetherTitanBossManager
      * ========================================
      */
 
+    private BlockData exactBlockData(
+            Material material
+    ) {
+
+        return switch (material) {
+
+            case BEDROCK ->
+                    Bukkit.createBlockData(
+                            "minecraft:bedrock"
+                    );
+
+            case CRYING_OBSIDIAN ->
+                    Bukkit.createBlockData(
+                            "minecraft:crying_obsidian"
+                    );
+
+            case NETHERITE_BLOCK ->
+                    Bukkit.createBlockData(
+                            "minecraft:netherite_block"
+                    );
+
+            case END_PORTAL_FRAME ->
+                    Bukkit.createBlockData(
+                            "minecraft:end_portal_frame[eye=false,facing=east]"
+                    );
+
+            default ->
+                    material.createBlockData();
+        };
+    }
+
     private void spawnFullModel() {
 
         parts.clear();
@@ -1984,9 +2016,33 @@ public class NetherTitanBossManager
             );
 
             display.setBlock(
-                    definition.material()
-                            .createBlockData()
+                    exactBlockData(
+                            definition.material()
+                    )
             );
+
+            /*
+             * Re-send the final BlockData one tick after spawn.
+             *
+             * This is intentional: Bedrock/Geyser display bridges can
+             * otherwise render later BlockDisplay parts using the previous
+             * part's netherite state.
+             */
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+
+                                if (display.isValid()) {
+
+                                    display.setBlock(
+                                            exactBlockData(
+                                                    definition.material()
+                                            )
+                                    );
+                                }
+                            }
+                    );
 
             display.setGravity(
                     false
