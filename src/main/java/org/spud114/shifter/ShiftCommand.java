@@ -685,7 +685,7 @@ public class ShiftCommand
         }
 
         if (args[1].equalsIgnoreCase(
-                "netherboss"
+                "dividerboss"
         )) {
 
             plugin.getNetherTitanBossManager()
@@ -697,11 +697,23 @@ public class ShiftCommand
         }
 
         if (args[1].equalsIgnoreCase(
+                "dividerkill"
+        )) {
+
+            plugin.getNetherTitanBossManager()
+                    .debugKill(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (args[1].equalsIgnoreCase(
                 "boss2complete"
         )) {
 
-            plugin.getNetherBossGatewayManager()
-                    .debugCompleteSecondBoss(
+            plugin.getNetherTitanBossManager()
+                    .debugComplete(
                             player
                     );
 
@@ -1040,7 +1052,11 @@ public class ShiftCommand
         );
 
         player.sendMessage(
-                "§e/shift debug netherboss"
+                "§e/shift debug dividerboss"
+        );
+
+        player.sendMessage(
+                "§e/shift debug dividerkill"
         );
 
         player.sendMessage(

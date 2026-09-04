@@ -40,6 +40,8 @@ public class SurvivorRallyManager
 
     private boolean previousMatrixUsed;
 
+    private int tickCounter;
+
     public SurvivorRallyManager(
             Shifter plugin,
             ShifterStoryManager storyManager
@@ -83,11 +85,13 @@ public class SurvivorRallyManager
          * Refresh occasionally as the group travels so the
          * fallback remains reasonably close to the story.
          */
+        tickCounter++;
+
         if (matrixUsed
                 &&
-                Bukkit.getCurrentTick() % 200
-                        ==
-                        0) {
+                tickCounter >= 200) {
+
+            tickCounter = 0;
 
             saveCurrentRallyFromSurvivors();
         }
@@ -607,5 +611,8 @@ public class SurvivorRallyManager
 
         previousMatrixUsed =
                 false;
+
+        tickCounter =
+                0;
     }
 }

@@ -26,6 +26,8 @@ public class SniperSpoilerGuard
 
     private final Shifter plugin;
 
+    private int tickCounter;
+
     public SniperSpoilerGuard(
             Shifter plugin
     ) {
@@ -88,14 +90,13 @@ public class SniperSpoilerGuard
 
     public void tick() {
 
-        if (org.bukkit.Bukkit.getCurrentTick()
-                %
-                20
-                !=
-                0) {
+        tickCounter++;
 
+        if (tickCounter < 20) {
             return;
         }
+
+        tickCounter = 0;
 
         for (Player player :
                 org.bukkit.Bukkit.getOnlinePlayers()) {

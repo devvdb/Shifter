@@ -98,6 +98,17 @@ public class NetherTitanBossManager
     private static final double SLAM_DAMAGE =
             10.0;
 
+    /*
+     * The original summon-model transforms are stored in MODEL.
+     *
+     * User requirement: The Divider should be 1.5x smaller than
+     * that original display model.
+     *
+     * 1 / 1.5 = 0.666666...
+     */
+    private static final float MODEL_SCALE =
+            2.0f / 3.0f;
+
     private static final double WALK_SPEED =
             0.22;
 
@@ -244,6 +255,16 @@ public class NetherTitanBossManager
 
     private Interaction bodyHitbox;
 
+    /*
+     * Separate lower-body hitboxes are required because the main
+     * body Interaction starts above the feet. Without these,
+     * swinging an axe directly at either visible leg/foot never
+     * generates EntityDamageByEntityEvent for the Divider.
+     */
+    private Interaction rightLegHitbox;
+
+    private Interaction leftLegHitbox;
+
     private Interaction headHitbox;
 
     private BossBar bossBar;
@@ -256,6 +277,21 @@ public class NetherTitanBossManager
     private Location root;
 
     private Location slamTarget;
+
+    /*
+     * The player selected for the next Hulk-style smash.
+     * We keep the UUID so the head and slam target can continue
+     * following that player during the windup instead of aiming
+     * at a stale snapshot.
+     */
+    private UUID slamVictimId;
+
+    /*
+     * Visual walking cycle for the six lower leg pieces.
+     */
+    private double walkCycle;
+
+    private boolean walkingVisual;
 
     private Location phaseTwoHeadLocation;
 
@@ -392,8 +428,22 @@ public class NetherTitanBossManager
         slamCountdown =
                 WALK_BEFORE_SLAM_TICKS;
 
+        slamVictimId =
+                null;
+
+        walkCycle =
+                0.0;
+
+        walkingVisual =
+                false;
+
+        /*
+         * The supplied original model faces -Z.
+         * A 180-degree base yaw makes its visual front agree
+         * with our +Z movement convention.
+         */
         modelYaw =
-                0;
+                180.0;
 
         phaseTwoAngle =
                 0;
@@ -412,8 +462,8 @@ public class NetherTitanBossManager
                 onlineParticipants()) {
 
             player.sendTitle(
-                    "§8§lTHE BEDROCK TITAN",
-                    "§7Its fists shake the Nether.",
+                    "§8§lTHE DIVIDER",
+                    "§7The Divider has chosen its prey.",
                     10,
                     55,
                     15
@@ -426,6 +476,82 @@ public class NetherTitanBossManager
                     0.65f
             );
         }
+    }
+
+    public boolean isActive() {
+
+        return state
+                !=
+                State.DEAD;
+    }
+
+    /**
+     * /shift debug dividerkill
+     *
+     * Runs the Divider's normal death animation and normal
+     * second-miniboss progression.
+     */
+    public boolean debugKill(
+            Player player
+    ) {
+
+        if (!isActive()) {
+
+            if (player != null) {
+
+                player.sendMessage(
+                        "§cThere is no active Divider to kill."
+                );
+            }
+
+            return false;
+        }
+
+        health =
+                0.0;
+
+        beginDeath();
+
+        if (player != null) {
+
+            player.sendMessage(
+                    "§6DEBUG: §fDivider death sequence started."
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * /shift debug boss2complete
+     *
+     * Immediate bypass. Unlike dividerkill, this does not wait
+     * for the 60-tick death animation. It removes the active
+     * Divider if present and immediately advances the story.
+     */
+    public boolean debugComplete(
+            Player player
+    ) {
+
+        if (isActive()) {
+
+            state =
+                    State.DEAD;
+
+            removeEntities();
+        }
+
+        plugin.getNetherBossGatewayManager()
+                .completeSecondBoss();
+
+        if (player != null) {
+
+            player.sendMessage(
+                    "§6DEBUG: §fDivider stage completed."
+            );
+        }
+
+        return true;
     }
 
     /*
@@ -496,6 +622,9 @@ public class NetherTitanBossManager
 
     private void tickWalking() {
 
+        walkingVisual =
+                false;
+
         Player target =
                 closestParticipant(
                         root,
@@ -532,13 +661,25 @@ public class NetherTitanBossManager
                         movement
                 );
 
+                walkingVisual =
+                        true;
+
+                walkCycle +=
+                        0.34;
+
+                /*
+                 * The original display model's forward axis is -Z,
+                 * so add 180 degrees to the movement-facing yaw.
+                 */
                 modelYaw =
                         Math.toDegrees(
                                 Math.atan2(
                                         -movement.getX(),
                                         movement.getZ()
                                 )
-                        );
+                        )
+                                +
+                                180.0;
             }
         }
 
@@ -565,6 +706,9 @@ public class NetherTitanBossManager
             return;
         }
 
+        slamVictimId =
+                slamVictim.getUniqueId();
+
         slamTarget =
                 slamVictim.getLocation()
                         .clone();
@@ -576,7 +720,7 @@ public class NetherTitanBossManager
                 0;
 
         broadcast(
-                "§4The Bedrock Titan raises both fists!"
+                "§4The Divider raises both arms!"
         );
 
         slamVictim.playSound(
@@ -588,6 +732,35 @@ public class NetherTitanBossManager
     }
 
     private void tickSlamWindup() {
+
+        /*
+         * The Divider keeps watching the selected player while
+         * both arms rise. The smash therefore follows the live
+         * target instead of the location where the target stood
+         * when the windup first began.
+         */
+        if (slamVictimId != null) {
+
+            Player victim =
+                    Bukkit.getPlayer(
+                            slamVictimId
+                    );
+
+            if (victim != null
+                    &&
+                    victim.isOnline()
+                    &&
+                    root != null
+                    &&
+                    victim.getWorld()
+                            ==
+                            root.getWorld()) {
+
+                slamTarget =
+                        victim.getLocation()
+                                .clone();
+            }
+        }
 
         if (stateTicks
                 <
@@ -727,6 +900,9 @@ public class NetherTitanBossManager
                 WALK_BEFORE_SLAM_TICKS;
 
         slamTarget =
+                null;
+
+        slamVictimId =
                 null;
     }
 
@@ -1132,6 +1308,31 @@ public class NetherTitanBossManager
                                         hitId
                                 );
 
+        boolean rightLeg =
+                rightLegHitbox != null
+                        &&
+                        rightLegHitbox.isValid()
+                        &&
+                        rightLegHitbox.getUniqueId()
+                                .equals(
+                                        hitId
+                                );
+
+        boolean leftLeg =
+                leftLegHitbox != null
+                        &&
+                        leftLegHitbox.isValid()
+                        &&
+                        leftLegHitbox.getUniqueId()
+                                .equals(
+                                        hitId
+                                );
+
+        boolean leg =
+                rightLeg
+                        ||
+                        leftLeg;
+
         boolean head =
                 headHitbox != null
                         &&
@@ -1143,6 +1344,8 @@ public class NetherTitanBossManager
                                 );
 
         if (!body
+                &&
+                !leg
                 &&
                 !head) {
 
@@ -1350,6 +1553,26 @@ public class NetherTitanBossManager
         }
 
         bodyHitbox =
+                null;
+
+        if (rightLegHitbox != null
+                &&
+                rightLegHitbox.isValid()) {
+
+            rightLegHitbox.remove();
+        }
+
+        rightLegHitbox =
+                null;
+
+        if (leftLegHitbox != null
+                &&
+                leftLegHitbox.isValid()) {
+
+            leftLegHitbox.remove();
+        }
+
+        leftLegHitbox =
                 null;
 
         phaseTwoHeadLocation =
@@ -1881,7 +2104,7 @@ public class NetherTitanBossManager
         );
 
         broadcast(
-                "§f§lTHE BEDROCK TITAN IS BREAKING APART."
+                "§f§lTHE DIVIDER IS BREAKING APART."
         );
     }
 
@@ -1995,6 +2218,113 @@ public class NetherTitanBossManager
         };
     }
 
+    /**
+     * World-space origin for one model part, including the same
+     * scaled translation, walking offset and model yaw used by
+     * updateVisuals().
+     */
+    private Location partWorldLocation(
+            int partIndex
+    ) {
+
+        if (root == null
+                ||
+                partIndex < 0
+                ||
+                partIndex >= MODEL.size()) {
+
+            return root == null
+                    ?
+                    null
+                    :
+                    root.clone();
+        }
+
+        PartDefinition definition =
+                MODEL.get(
+                        partIndex
+                );
+
+        Quaternionf modelRotation =
+                new Quaternionf()
+                        .rotateY(
+                                (float) Math.toRadians(
+                                        modelYaw
+                                )
+                        );
+
+        Vector3f offset =
+                new Vector3f(
+                        definition.tx()
+                                *
+                                MODEL_SCALE,
+                        definition.ty()
+                                *
+                                MODEL_SCALE,
+                        definition.tz()
+                                *
+                                MODEL_SCALE
+                );
+
+        applyWalkingLegOffset(
+                partIndex,
+                offset
+        );
+
+        modelRotation.transform(
+                offset
+        );
+
+        return root.clone()
+                .add(
+                        offset.x,
+                        offset.y,
+                        offset.z
+                );
+    }
+
+    /**
+     * The leg Interaction starts around the visible Bedrock foot
+     * and extends upward through the attached Crying-Obsidian leg.
+     */
+    private Location legHitboxLocation(
+            boolean right
+    ) {
+
+        int footPartIndex =
+                right
+                        ?
+                        0
+                        :
+                        1;
+
+        Location foot =
+                partWorldLocation(
+                        footPartIndex
+                );
+
+        if (foot == null) {
+
+            return root == null
+                    ?
+                    null
+                    :
+                    root.clone();
+        }
+
+        /*
+         * Interaction height extends upward from its entity location.
+         * Keep the origin close to floor level so the Bedrock foot
+         * itself is hittable too.
+         */
+        return foot.clone()
+                .add(
+                        0,
+                        0.25,
+                        0
+                );
+    }
+
     private void spawnFullModel() {
 
         parts.clear();
@@ -2073,7 +2403,9 @@ public class NetherTitanBossManager
                         root.clone()
                                 .add(
                                         0,
-                                        24,
+                                        24
+                                                *
+                                                MODEL_SCALE,
                                         0
                                 ),
                         Interaction.class
@@ -2085,10 +2417,14 @@ public class NetherTitanBossManager
 
         bodyHitbox.setInteractionWidth(
                 28.0f
+                        *
+                        MODEL_SCALE
         );
 
         bodyHitbox.setInteractionHeight(
                 42.0f
+                        *
+                        MODEL_SCALE
         );
 
         bodyHitbox.setResponsive(
@@ -2096,6 +2432,76 @@ public class NetherTitanBossManager
         );
 
         bodyHitbox.setSilent(
+                true
+        );
+
+        /*
+         * Right and left leg hitboxes.
+         *
+         * These are intentionally separate from the torso hitbox so
+         * axes can strike the visible legs and Bedrock feet directly.
+         */
+        rightLegHitbox =
+                world.spawn(
+                        legHitboxLocation(
+                                true
+                        ),
+                        Interaction.class
+                );
+
+        tag(
+                rightLegHitbox
+        );
+
+        rightLegHitbox.setInteractionWidth(
+                10.0f
+                        *
+                        MODEL_SCALE
+        );
+
+        rightLegHitbox.setInteractionHeight(
+                25.0f
+                        *
+                        MODEL_SCALE
+        );
+
+        rightLegHitbox.setResponsive(
+                true
+        );
+
+        rightLegHitbox.setSilent(
+                true
+        );
+
+        leftLegHitbox =
+                world.spawn(
+                        legHitboxLocation(
+                                false
+                        ),
+                        Interaction.class
+                );
+
+        tag(
+                leftLegHitbox
+        );
+
+        leftLegHitbox.setInteractionWidth(
+                10.0f
+                        *
+                        MODEL_SCALE
+        );
+
+        leftLegHitbox.setInteractionHeight(
+                25.0f
+                        *
+                        MODEL_SCALE
+        );
+
+        leftLegHitbox.setResponsive(
+                true
+        );
+
+        leftLegHitbox.setSilent(
                 true
         );
 
@@ -2111,10 +2517,14 @@ public class NetherTitanBossManager
 
         headHitbox.setInteractionWidth(
                 11.0f
+                        *
+                        MODEL_SCALE
         );
 
         headHitbox.setInteractionHeight(
                 11.0f
+                        *
+                        MODEL_SCALE
         );
 
         headHitbox.setResponsive(
@@ -2126,6 +2536,499 @@ public class NetherTitanBossManager
         );
 
         updateVisuals();
+    }
+
+    private boolean isRightLegPart(
+            int index
+    ) {
+
+        return index == 0
+                ||
+                index == 2
+                ||
+                index == 4;
+    }
+
+    private boolean isLeftLegPart(
+            int index
+    ) {
+
+        return index == 1
+                ||
+                index == 3
+                ||
+                index == 5;
+    }
+
+    private boolean isRightArmPart(
+            int index
+    ) {
+
+        return index == 10
+                ||
+                index == 11
+                ||
+                index == 14;
+    }
+
+    private boolean isLeftArmPart(
+            int index
+    ) {
+
+        return index == 12
+                ||
+                index == 13
+                ||
+                index == 15;
+    }
+
+    /**
+     * Giant walking animation.
+     *
+     * The model's first six pieces are the two three-piece leg
+     * chains. They remain attached to the moving root, but the
+     * two sides alternate forward/backward and lift slightly so
+     * the Divider visibly strides instead of sliding.
+     */
+    private void applyWalkingLegOffset(
+            int index,
+            Vector3f offset
+    ) {
+
+        if (!walkingVisual
+                ||
+                state
+                        !=
+                        State.WALKING) {
+
+            return;
+        }
+
+        boolean right =
+                isRightLegPart(
+                        index
+                );
+
+        boolean left =
+                isLeftLegPart(
+                        index
+                );
+
+        if (!right
+                &&
+                !left) {
+
+            return;
+        }
+
+        /*
+         * Parts 0,2,4 are one complete leg chain.
+         * Parts 1,3,5 are the other complete leg chain.
+         *
+         * IMPORTANT:
+         * Every part in a given chain receives the SAME translation.
+         * The previous version weighted the Bedrock foot differently
+         * from the Crying-Obsidian leg pieces, which physically pulled
+         * the foot away from its leg.
+         */
+        double phase =
+                walkCycle
+                        +
+                        (
+                                right
+                                        ?
+                                        0.0
+                                        :
+                                        Math.PI
+                        );
+
+        float forward =
+                (float) (
+                        Math.sin(
+                                phase
+                        )
+                                *
+                                2.15
+                                *
+                                MODEL_SCALE
+                );
+
+        float lift =
+                (float) (
+                        Math.max(
+                                0.0,
+                                Math.sin(
+                                        phase
+                                )
+                        )
+                                *
+                                1.10
+                                *
+                                MODEL_SCALE
+                );
+
+        offset.z +=
+                forward;
+
+        offset.y +=
+                lift;
+    }
+
+    /**
+     * During the first part of the smash windup both complete
+     * arms rise together like a Hulk overhead smash. During the
+     * second part they accelerate down toward the chosen player.
+     */
+    private Location animateArmLocation(
+            int index,
+            Location home
+    ) {
+
+        if (slamTarget == null
+                ||
+                (
+                        state
+                                !=
+                                State.SLAM_WINDUP
+                                &&
+                                state
+                                        !=
+                                        State.SLAM_RECOVER
+                )) {
+
+            return home;
+        }
+
+        boolean right =
+                isRightArmPart(
+                        index
+                );
+
+        boolean left =
+                isLeftArmPart(
+                        index
+                );
+
+        if (!right
+                &&
+                !left) {
+
+            return home;
+        }
+
+        if (state
+                ==
+                State.SLAM_RECOVER) {
+
+            double recover =
+                    smoothStep(
+                            Math.min(
+                                    1.0,
+                                    stateTicks
+                                            /
+                                            (double)
+                                                    SLAM_RECOVER_TICKS
+                            )
+                    );
+
+            Location low =
+                    armImpactLocation(
+                            index
+                    );
+
+            return interpolate(
+                    low,
+                    home,
+                    recover
+            );
+        }
+
+        double raw =
+                Math.min(
+                        1.0,
+                        stateTicks
+                                /
+                                (double)
+                                        SLAM_WINDUP_TICKS
+                );
+
+        /*
+         * 0 -> 0.58 = both arms rise.
+         * 0.58 -> 1 = both arms slam down.
+         */
+        if (raw
+                <=
+                0.58) {
+
+            double rise =
+                    smoothStep(
+                            raw
+                                    /
+                                    0.58
+                    );
+
+            Location raised =
+                    home.clone()
+                            .add(
+                                    0,
+                                    11.5
+                                            *
+                                            MODEL_SCALE,
+                                    0
+                            );
+
+            /*
+             * Bring the arms slightly inward above the head.
+             */
+            raised.add(
+                    right
+                            ?
+                            -2.0
+                                    *
+                                    MODEL_SCALE
+                            :
+                            2.0
+                                    *
+                                    MODEL_SCALE,
+                    0,
+                    0
+            );
+
+            return interpolate(
+                    home,
+                    raised,
+                    rise
+            );
+        }
+
+        Location raised =
+                home.clone()
+                        .add(
+                                right
+                                        ?
+                                        -2.0
+                                                *
+                                                MODEL_SCALE
+                                        :
+                                        2.0
+                                                *
+                                                MODEL_SCALE,
+                                11.5
+                                        *
+                                        MODEL_SCALE,
+                                0
+                        );
+
+        double smash =
+                smoothStep(
+                        (
+                                raw
+                                        -
+                                        0.58
+                        )
+                                /
+                                0.42
+                );
+
+        return interpolate(
+                raised,
+                armImpactLocation(
+                        index
+                ),
+                smash
+        );
+    }
+
+    private Location armImpactLocation(
+            int index
+    ) {
+
+        boolean right =
+                isRightArmPart(
+                        index
+                );
+
+        double side;
+
+        if (index == 14
+                ||
+                index == 15) {
+
+            side =
+                    right
+                            ?
+                            1.8
+                            :
+                            -1.8;
+
+        } else {
+
+            /*
+             * Upper arm pieces stop slightly above/behind the
+             * fists so the entire arm appears connected.
+             */
+            side =
+                    right
+                            ?
+                            3.0
+                            :
+                            -3.0;
+        }
+
+        double y;
+
+        if (index == 14
+                ||
+                index == 15) {
+
+            y =
+                    1.0;
+
+        } else if (index == 11
+                ||
+                index == 13) {
+
+            y =
+                    5.5;
+
+        } else {
+
+            y =
+                    10.0;
+        }
+
+        return slamTarget.clone()
+                .add(
+                        side
+                                *
+                                MODEL_SCALE,
+                        y
+                                *
+                                MODEL_SCALE,
+                        0
+                );
+    }
+
+    /**
+     * Makes the detachable head track the selected smash victim
+     * during the windup. This rotates only the head display;
+     * the whole Divider does not snap around.
+     */
+    private Quaternionf applyHeadTracking(
+            PartDefinition definition,
+            Quaternionf baseRotation
+    ) {
+
+        if (!definition.head()
+                ||
+                state
+                        !=
+                        State.SLAM_WINDUP
+                ||
+                slamTarget == null) {
+
+            return baseRotation;
+        }
+
+        Location head =
+                headWorldLocation();
+
+        if (head == null) {
+
+            return baseRotation;
+        }
+
+        double dx =
+                slamTarget.getX()
+                        -
+                        head.getX();
+
+        double dy =
+                (
+                        slamTarget.getY()
+                                +
+                                1.4
+                )
+                        -
+                        head.getY();
+
+        double dz =
+                slamTarget.getZ()
+                        -
+                        head.getZ();
+
+        double horizontal =
+                Math.sqrt(
+                        dx * dx
+                                +
+                                dz * dz
+                );
+
+        if (horizontal
+                <
+                0.001) {
+
+            return baseRotation;
+        }
+
+        double worldYaw =
+                Math.atan2(
+                        -dx,
+                        dz
+                );
+
+        double relativeYaw =
+                worldYaw
+                        -
+                        Math.toRadians(
+                                modelYaw
+                        );
+
+        /*
+         * Clamp the head so it turns dramatically toward the
+         * player without spinning completely backward.
+         */
+        relativeYaw =
+                Math.max(
+                        Math.toRadians(
+                                -75.0
+                        ),
+                        Math.min(
+                                Math.toRadians(
+                                        75.0
+                                ),
+                                relativeYaw
+                        )
+                );
+
+        double pitch =
+                -Math.atan2(
+                        dy,
+                        horizontal
+                );
+
+        pitch =
+                Math.max(
+                        Math.toRadians(
+                                -35.0
+                        ),
+                        Math.min(
+                                Math.toRadians(
+                                        35.0
+                                ),
+                                pitch
+                        )
+                );
+
+        return new Quaternionf(
+                baseRotation
+        )
+                .rotateY(
+                        (float) relativeYaw
+                )
+                .rotateX(
+                        (float) pitch
+                );
     }
 
     private void updateVisuals() {
@@ -2157,8 +3060,14 @@ public class NetherTitanBossManager
                                 (float) yawRadians
                         );
 
-        for (Part part :
-                parts) {
+        for (int partIndex = 0;
+             partIndex < parts.size();
+             partIndex++) {
+
+            Part part =
+                    parts.get(
+                            partIndex
+                    );
 
             PartDefinition definition =
                     part.definition;
@@ -2172,10 +3081,21 @@ public class NetherTitanBossManager
 
             Vector3f offset =
                     new Vector3f(
-                            definition.tx(),
-                            definition.ty(),
+                            definition.tx()
+                                    *
+                                    MODEL_SCALE,
+                            definition.ty()
+                                    *
+                                    MODEL_SCALE,
                             definition.tz()
+                                    *
+                                    MODEL_SCALE
                     );
+
+            applyWalkingLegOffset(
+                    partIndex,
+                    offset
+            );
 
             modelRotation.transform(
                     offset
@@ -2190,81 +3110,15 @@ public class NetherTitanBossManager
                             );
 
             /*
-             * During the fist windup/slam, the two Bedrock
-             * fists leave their home transforms and move down
-             * toward the selected player's location.
+             * Hulk-style smash animation: both complete arms
+             * rise first, then slam down toward the selected
+             * player's live position.
              */
-            if (definition.fist()
-                    &&
-                    slamTarget != null
-                    &&
-                    (
-                            state
-                                    ==
-                                    State.SLAM_WINDUP
-                                    ||
-                                    state
-                                            ==
-                                            State.SLAM_RECOVER
-                    )) {
-
-                double t;
-
-                if (state
-                        ==
-                        State.SLAM_WINDUP) {
-
-                    t =
-                            smoothStep(
-                                    Math.min(
-                                            1.0,
-                                            stateTicks
-                                                    /
-                                                    (double)
-                                                            SLAM_WINDUP_TICKS
-                                    )
-                            );
-
-                } else {
-
-                    t =
-                            1.0
-                                    -
-                                    smoothStep(
-                                            Math.min(
-                                                    1.0,
-                                                    stateTicks
-                                                            /
-                                                            (double)
-                                                                    SLAM_RECOVER_TICKS
-                                            )
-                                    );
-                }
-
-                double side =
-                        definition.tx()
-                                >=
-                                0
-                                ?
-                                1.7
-                                :
-                                -1.7;
-
-                Location impact =
-                        slamTarget.clone()
-                                .add(
-                                        side,
-                                        1.0,
-                                        0
-                                );
-
-                location =
-                        interpolate(
-                                location,
-                                impact,
-                                t
-                        );
-            }
+            location =
+                    animateArmLocation(
+                            partIndex,
+                            location
+                    );
 
             display.teleport(
                     location
@@ -2286,14 +3140,26 @@ public class NetherTitanBossManager
                                     local
                             );
 
+            finalRotation =
+                    applyHeadTracking(
+                            definition,
+                            finalRotation
+                    );
+
             display.setTransformation(
                     new Transformation(
                             new Vector3f(),
                             finalRotation,
                             new Vector3f(
-                                    definition.sx(),
-                                    definition.sy(),
+                                    definition.sx()
+                                            *
+                                            MODEL_SCALE,
+                                    definition.sy()
+                                            *
+                                            MODEL_SCALE,
                                     definition.sz()
+                                            *
+                                            MODEL_SCALE
                             ),
                             new Quaternionf()
                     )
@@ -2308,10 +3174,46 @@ public class NetherTitanBossManager
                     root.clone()
                             .add(
                                     0,
-                                    23,
+                                    23
+                                            *
+                                            MODEL_SCALE,
                                     0
                             )
             );
+        }
+
+        if (rightLegHitbox != null
+                &&
+                rightLegHitbox.isValid()) {
+
+            Location rightLeg =
+                    legHitboxLocation(
+                            true
+                    );
+
+            if (rightLeg != null) {
+
+                rightLegHitbox.teleport(
+                        rightLeg
+                );
+            }
+        }
+
+        if (leftLegHitbox != null
+                &&
+                leftLegHitbox.isValid()) {
+
+            Location leftLeg =
+                    legHitboxLocation(
+                            false
+                    );
+
+            if (leftLeg != null) {
+
+                leftLegHitbox.teleport(
+                        leftLeg
+                );
+            }
         }
 
         if (headHitbox != null
@@ -2364,9 +3266,15 @@ public class NetherTitanBossManager
                             new Vector3f(),
                             spin,
                             new Vector3f(
-                                    part.definition.sx(),
-                                    part.definition.sy(),
+                                    part.definition.sx()
+                                            *
+                                            MODEL_SCALE,
+                                    part.definition.sy()
+                                            *
+                                            MODEL_SCALE,
                                     part.definition.sz()
+                                            *
+                                            MODEL_SCALE
                             ),
                             new Quaternionf()
                     )
@@ -2418,9 +3326,15 @@ public class NetherTitanBossManager
 
         Vector3f offset =
                 new Vector3f(
-                        headDefinition.tx(),
-                        headDefinition.ty(),
+                        headDefinition.tx()
+                                *
+                                MODEL_SCALE,
+                        headDefinition.ty()
+                                *
+                                MODEL_SCALE,
                         headDefinition.tz()
+                                *
+                                MODEL_SCALE
                 );
 
         rotation.transform(
@@ -2471,7 +3385,7 @@ public class NetherTitanBossManager
 
         bossBar =
                 Bukkit.createBossBar(
-                        "BEDROCK TITAN",
+                        "THE DIVIDER",
                         BarColor.PURPLE,
                         BarStyle.SEGMENTED_10
                 );
@@ -2508,14 +3422,14 @@ public class NetherTitanBossManager
                                 state
                                         ==
                                         State.DISABLED
-                                ?
-                                "DISABLED — MACE THE HEAD"
-                                :
-                                "PHASE 1"
+                                        ?
+                                        "DISABLED — MACE THE HEAD"
+                                        :
+                                        "PHASE 1"
                         );
 
         bossBar.setTitle(
-                "BEDROCK TITAN — "
+                "THE DIVIDER — "
                         +
                         phase
                         +
@@ -2885,6 +3799,26 @@ public class NetherTitanBossManager
         }
 
         bodyHitbox =
+                null;
+
+        if (rightLegHitbox != null
+                &&
+                rightLegHitbox.isValid()) {
+
+            rightLegHitbox.remove();
+        }
+
+        rightLegHitbox =
+                null;
+
+        if (leftLegHitbox != null
+                &&
+                leftLegHitbox.isValid()) {
+
+            leftLegHitbox.remove();
+        }
+
+        leftLegHitbox =
                 null;
 
         if (headHitbox != null
