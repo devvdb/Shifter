@@ -465,6 +465,27 @@ public class ShiftCommand
         }
 
         if (debugAction.equals(
+                "intro"
+        )) {
+
+            if (plugin.getStoryIntroManager()
+                    .releaseHeldIntro()) {
+
+                player.sendMessage(
+                        "§6DEBUG: §fIntro released for everyone at the same time."
+                );
+
+            } else {
+
+                player.sendMessage(
+                        "§eThe intro is not currently being held. Use §f/shift debug resetstory §efirst."
+                );
+            }
+
+            return true;
+        }
+
+        if (debugAction.equals(
                 "resetstory"
         )) {
 
@@ -534,10 +555,12 @@ public class ShiftCommand
              * the black intro sequence. Offline Survivors
              * receive it the next time they join.
              */
+            /*
+             * Put everyone into the black opening state, but
+             * HOLD the captions until /shift debug intro.
+             */
             plugin.getStoryIntroManager()
-                    .resetAllIntros(
-                            true
-                    );
+                    .resetAllIntrosHeld();
 
             player.sendMessage(
                     "§6§lDEBUG STORY RESET"
@@ -548,7 +571,7 @@ public class ShiftCommand
             );
 
             player.sendMessage(
-                    "§7Intro state and random Story Spawn assignments were reset for every player."
+                    "§7Everyone is now held on the black intro screen. Run §f/shift debug intro §7when you want all captions to begin together."
             );
 
             return true;
@@ -1064,6 +1087,10 @@ public class ShiftCommand
         );
 
         player.sendMessage(
+                "§e/shift debug intro"
+        );
+
+        player.sendMessage(
                 "§e/shift debug resetstory"
         );
 
@@ -1305,6 +1332,27 @@ public class ShiftCommand
 
             plugin.getNetherBossGatewayManager()
                     .giveGateWallSetter(
+                            player
+                    );
+
+            return true;
+        }
+
+        if (action.equals(
+                "setnetherkeywall"
+        )) {
+
+            if (!(sender instanceof Player player)) {
+
+                sender.sendMessage(
+                        "§cUse this command in-game."
+                );
+
+                return true;
+            }
+
+            plugin.getNetherBossGatewayManager()
+                    .giveKeyWallSetter(
                             player
                     );
 
@@ -1857,6 +1905,57 @@ public class ShiftCommand
 
         /*
          * ========================================
+         * OPTIONAL RELIC WEAPONS
+         * ========================================
+         *
+         * /shift item weapon <heartforge|gale|voidwing> <player>
+         */
+        if (action.equals(
+                "weapon"
+        )) {
+
+            if (args.length < 4) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift item weapon <heartforge|gale|voidwing> <player>"
+                );
+
+                return true;
+            }
+
+            Player online =
+                    findOnlinePlayer(
+                            args[3]
+                    );
+
+            if (online == null) {
+
+                sender.sendMessage(
+                        "§cThat player must be online."
+                );
+
+                return true;
+            }
+
+            plugin.getRelicWeaponManager()
+                    .giveWeapon(
+                            online,
+                            args[2]
+                    );
+
+            sender.sendMessage(
+                    "§aRelic weapon given to "
+                            +
+                            online.getName()
+                            +
+                            "."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
          * STORY COMPASS
          * ========================================
          */
@@ -1962,6 +2061,10 @@ public class ShiftCommand
         );
 
         sender.sendMessage(
+                "§e/shift item weapon <heartforge|gale|voidwing> <player>"
+        );
+
+        sender.sendMessage(
                 "§e/shift item compass <1-6> <player>"
         );
 
@@ -1991,6 +2094,10 @@ public class ShiftCommand
 
         sender.sendMessage(
                 "§e/shift item setnethergatewall"
+        );
+
+        sender.sendMessage(
+                "§e/shift item setnetherkeywall"
         );
 
         sender.sendMessage(

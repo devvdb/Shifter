@@ -25,11 +25,14 @@ import org.spud114.shifter.story.StoryRewardManager;
 import org.spud114.shifter.story.StoryIntroManager;
 import org.spud114.shifter.story.TeleportationMatrixManager;
 import org.spud114.shifter.walker.combat.WalkerHitListener;
+import org.spud114.shifter.story.RelicWeaponManager;
 
 public final class Shifter
         extends JavaPlugin {
 
     private ShiftManager shiftManager;
+
+    private RelicWeaponManager relicWeaponManager;
 
     private ShifterStoryManager storyManager;
 
@@ -109,6 +112,11 @@ public final class Shifter
 
         shrineManager =
                 new ShrineManager(
+                        this
+                );
+
+        relicWeaponManager =
+                new RelicWeaponManager(
                         this
                 );
 
@@ -350,6 +358,13 @@ public final class Shifter
         getServer()
                 .getPluginManager()
                 .registerEvents(
+                        relicWeaponManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
                         new ShrineHitListener(
                                 this
                         ),
@@ -564,6 +579,11 @@ public final class Shifter
             drifterManager.shutdown();
         }
 
+        if (relicWeaponManager != null) {
+
+            relicWeaponManager.shutdown();
+        }
+
         if (finaleManager != null) {
 
             finaleManager.shutdown();
@@ -593,6 +613,11 @@ public final class Shifter
     public ShrineManager getShrineManager() {
 
         return shrineManager;
+    }
+
+    public RelicWeaponManager getRelicWeaponManager() {
+
+        return relicWeaponManager;
     }
 
     public ShifterStoryManager getStoryManager() {

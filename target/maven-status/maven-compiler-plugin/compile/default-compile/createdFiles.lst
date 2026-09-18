@@ -12,6 +12,7 @@ org\spud114\shifter\story\SniperSpoilerGuard.class
 org\spud114\shifter\story\DrifterManager$SegmentTarget.class
 org\spud114\shifter\story\SniperWeaponManager.class
 org\spud114\shifter\story\CrawlerManager$Flyer.class
+org\spud114\shifter\story\NetherBossGatewayManager$3.class
 org\spud114\shifter\story\ShifterStoryManager.class
 org\spud114\shifter\story\ShrineHitListener.class
 org\spud114\shifter\walker\combat\WalkerCombat$1.class
@@ -44,6 +45,7 @@ org\spud114\shifter\story\NetherBossGatewayManager$1.class
 org\spud114\shifter\story\ShrineHitListener$1.class
 org\spud114\shifter\story\DrifterManager.class
 org\spud114\shifter\story\DrifterManager$DrifterState.class
+org\spud114\shifter\story\RelicWeaponManager.class
 org\spud114\shifter\story\StoryIntroManager$1.class
 org\spud114\shifter\story\CrawlerManager.class
 org\spud114\shifter\story\DrifterManager$DrifterInstance.class
@@ -51,6 +53,7 @@ org\spud114\shifter\story\DrifterManager$DrifterKind.class
 org\spud114\shifter\walker\Walker.class
 org\spud114\shifter\walker\combat\WalkerPhase.class
 org\spud114\shifter\listener\UnshiftListener.class
+org\spud114\shifter\story\RelicWeaponManager$FlightState.class
 org\spud114\shifter\story\CrawlerPuzzleManager$WallBounds.class
 org\spud114\shifter\walker\WalkerLegState.class
 org\spud114\shifter\Shifter.class

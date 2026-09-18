@@ -159,6 +159,15 @@ public class StoryIntroManager
     private final Set<UUID> waitingForResourcePacks =
             new HashSet<>();
 
+    /*
+     * resetstory can place everyone into the black intro state
+     * without allowing the captions to begin yet.
+     *
+     * /shift debug intro releases all current sessions on the
+     * same server tick so everybody sees the captions together.
+     */
+    private boolean introHeld;
+
     private static final class IntroSession {
 
         private final UUID playerId;
@@ -1039,7 +1048,16 @@ public class StoryIntroManager
                 continue;
             }
 
-            session.ticks++;
+            /*
+             * Keep every held intro completely synchronized.
+             *
+             * While resetstory is holding the opening, nobody's
+             * intro clock advances and no caption is shown.
+             */
+            if (!introHeld) {
+
+                session.ticks++;
+            }
 
             /*
              * Keep player absolutely stationary.
@@ -1055,6 +1073,11 @@ public class StoryIntroManager
             player.setFallDistance(
                     0
             );
+
+            if (introHeld) {
+
+                continue;
+            }
 
             int captionIndex =
                     session.ticks
@@ -1355,6 +1378,137 @@ public class StoryIntroManager
 
     /*
      * ========================================
+     * HELD / SYNCHRONIZED INTRO
+     * ========================================
+     */
+
+    /**
+     * Used by /shift debug resetstory.
+     *
+     * Clears intro progression, immediately places every online
+     * player into the black intro state, but does NOT advance the
+     * captions until releaseHeldIntro() is called.
+     */
+    public void resetAllIntrosHeld() {
+
+        introHeld =
+                true;
+
+        /*
+         * Clear seen state and current-run random spawn
+         * assignments, but preserve the configured Spawn 1/2
+         * locations themselves.
+         */
+        plugin.getConfig()
+                .set(
+                        CONFIG_SEEN_BASE,
+                        null
+                );
+
+        plugin.getConfig()
+                .set(
+                        CONFIG_SPAWN_ASSIGNMENT_BASE,
+                        null
+                );
+
+        plugin.saveConfig();
+
+        waitingForResourcePacks.clear();
+        loadedResourcePacks.clear();
+
+        /*
+         * Tear down an existing intro cleanly first.
+         */
+        for (UUID playerId :
+                new ArrayList<>(
+                        sessions.keySet()
+                )) {
+
+            Player player =
+                    Bukkit.getPlayer(
+                            playerId
+                    );
+
+            if (player != null
+                    &&
+                    player.isOnline()) {
+
+                cancelSessionWithoutMarkingSeen(
+                        player
+                );
+
+            } else {
+
+                sessions.remove(
+                        playerId
+                );
+            }
+        }
+
+        /*
+         * Everybody enters black immediately. Because introHeld
+         * is true, tick() freezes them here without showing the
+         * first caption.
+         */
+        for (Player player :
+                Bukkit.getOnlinePlayers()) {
+
+            startIntro(
+                    player
+            );
+
+            IntroSession session =
+                    sessions.get(
+                            player.getUniqueId()
+                    );
+
+            if (session != null) {
+
+                session.ticks =
+                        0;
+
+                session.lastCaption =
+                        -1;
+            }
+        }
+    }
+
+    /**
+     * Releases every currently-held intro on the same server tick.
+     *
+     * All active sessions are reset to tick zero before release,
+     * guaranteeing the first caption appears together.
+     */
+    public boolean releaseHeldIntro() {
+
+        if (!introHeld) {
+
+            return false;
+        }
+
+        for (IntroSession session :
+                sessions.values()) {
+
+            session.ticks =
+                    0;
+
+            session.lastCaption =
+                    -1;
+        }
+
+        introHeld =
+                false;
+
+        return true;
+    }
+
+    public boolean isIntroHeld() {
+
+        return introHeld;
+    }
+
+    /*
+     * ========================================
      * RESET STORY INTRO
      * ========================================
      */
@@ -1362,6 +1516,9 @@ public class StoryIntroManager
     public void resetAllIntros(
             boolean replayOnlineNow
     ) {
+
+        introHeld =
+                false;
 
         /*
          * Clearing this section means every non-Story-Master

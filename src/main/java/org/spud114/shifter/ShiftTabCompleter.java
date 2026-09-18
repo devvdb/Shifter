@@ -31,7 +31,7 @@ public class ShiftTabCompleter implements TabCompleter {
 
         if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
             return filter(
-                    List.of("matrix", "sniper", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
+                    List.of("matrix", "sniper", "weapon", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
                     args[1]
             );
         }
@@ -58,6 +58,7 @@ public class ShiftTabCompleter implements TabCompleter {
                             "drifter4spawn",
                             "wavestart", "crawlerboss", "crawlerclear", "codepapers", "puzzlestart", "dunes", "lavaboss", "lavakill", "dividerboss", "dividerkill", "boss2complete", "resetmatrix",
                             "resetroles",
+                            "intro",
                             "resetstory"
                     ),
                     args[1]
@@ -98,6 +99,29 @@ public class ShiftTabCompleter implements TabCompleter {
                 && args[0].equalsIgnoreCase("item")
                 && args[1].equalsIgnoreCase("setlavapit")) {
             return filter(List.of("1", "2", "3"), args[2]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("weapon")) {
+
+            return filter(
+                    List.of(
+                            "heartforge",
+                            "gale",
+                            "voidwing"
+                    ),
+                    args[2]
+            );
+        }
+
+        if (args.length == 4
+                && args[0].equalsIgnoreCase("item")
+                && args[1].equalsIgnoreCase("weapon")) {
+
+            return playerNames(
+                    args[3]
+            );
         }
 
         if (args.length == 3

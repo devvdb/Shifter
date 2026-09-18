@@ -4,13 +4,16 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Item;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -33,22 +36,20 @@ import java.util.UUID;
 /**
  * Boss-1 -> Boss-2 transition.
  *
- * Stage A:
- *   Boss 1 gives a Key + Nether Gate Compass.
- *   Key holder crosses the FIRST invisible wall.
- *   Entire party phases/teleports to the configured Nether
- *   staging destination.
+ * CORRECT FLOW:
+ *   1) Lava Crawler dies.
+ *   2) One Survivor gets the Key and another gets the Tunnel Gate Compass.
+ *   3) The compass points to the FIRST invisible gate/portal trigger.
+ *   4) NO KEY is required for that portal. The first participant who walks
+ *      through it phases the whole party to the configured staging destination.
+ *   5) At the staging area is a SECOND configured invisible key-door wall.
+ *   6) The Key bearer THROWS the Key into that key-wall volume.
+ *   7) The Key is consumed and only blocks inside that selected key-wall volume
+ *      are destroyed.
+ *   8) The party walks through the opened tunnel normally.
+ *   9) The existing Divider drop wall phases everyone down into The Divider arena.
  *
- * Stage B:
- *   In the Nether there is now a SECOND invisible wall.
- *   The first player to touch it triggers the same smooth
- *   downward phasing used by the Crawler lair.
- *   Everybody is carried down to the configured Boss-2 arena,
- *   where NetherTitanBossManager starts.
- *
- * Boss-2 death:
- *   Story Compass 6 is issued and the final
- *   "Use the Matrix. I've been waiting." message appears.
+ * Divider death issues Story Compass 6 and the final Matrix message.
  */
 public class NetherBossGatewayManager
         implements Listener {
@@ -58,6 +59,12 @@ public class NetherBossGatewayManager
 
     private static final String GATE_WALL =
             BASE + ".gate-wall";
+
+    /*
+     * Physical key-door wall AFTER the portal/staging transition.
+     */
+    private static final String KEY_WALL =
+            BASE + ".key-wall";
 
     private static final String STAGING_DESTINATION =
             BASE + ".staging-destination";
@@ -77,6 +84,9 @@ public class NetherBossGatewayManager
     private static final String COMPLETE =
             BASE + ".complete";
 
+    private static final String GATE_OPEN =
+            BASE + ".gate-open";
+
     private final Shifter plugin;
 
     private final NamespacedKey setterKey;
@@ -93,6 +103,12 @@ public class NetherBossGatewayManager
 
     private boolean gateActive;
 
+    private boolean gateOpened;
+
+    /*
+     * Legacy field retained so older config/build paths remain compatible.
+     * The first gate no longer teleports anybody.
+     */
     private boolean stagingTeleportTriggered;
 
     private boolean bossDropTriggered;
@@ -128,6 +144,13 @@ public class NetherBossGatewayManager
                                 ACTIVE,
                                 false
                         );
+
+        this.gateOpened =
+                plugin.getConfig()
+                        .getBoolean(
+                                GATE_OPEN,
+                                false
+                        );
     }
 
     /*
@@ -143,12 +166,30 @@ public class NetherBossGatewayManager
         giveSetter(
                 player,
                 "gate-wall",
-                "§5§lNether Gate Wall Setter",
+                "§5§lNether Portal Wall Setter",
                 List.of(
                         "§7Right-click corner 1.",
                         "§7Right-click corner 2.",
-                        "§7The Key holder crosses this",
-                        "§7to take everyone to the Nether."
+                        "§7Walking through this requires NO Key.",
+                        "§7It phases the party to the staging area."
+                )
+        );
+    }
+
+    public void giveKeyWallSetter(
+            Player player
+    ) {
+
+        giveSetter(
+                player,
+                "key-wall",
+                "§6§lTunnel Key Door Setter",
+                List.of(
+                        "§7Right-click corner 1.",
+                        "§7Right-click corner 2.",
+                        "§7At the staging area, throw the Key",
+                        "§7into this selected wall volume.",
+                        "§7Only blocks inside it are destroyed."
                 )
         );
     }
@@ -162,8 +203,9 @@ public class NetherBossGatewayManager
                 "staging-destination",
                 "§4§lNether Staging Destination Setter",
                 List.of(
-                        "§7Right-click where everyone first",
-                        "§7appears after opening the Nether gate."
+                        "§7Right-click where everyone appears",
+                        "§7after walking through the portal wall.",
+                        "§7Place the Key door somewhere ahead."
                 )
         );
     }
@@ -195,7 +237,7 @@ public class NetherBossGatewayManager
                 "§8§lSecond Miniboss Arena Setter",
                 List.of(
                         "§7Right-click the floor near the",
-                        "§7center of the Bedrock Titan arena."
+                        "§7center of The Divider arena."
                 )
         );
     }
@@ -391,6 +433,13 @@ public class NetherBossGatewayManager
                     GATE_WALL;
 
         } else if (type.equals(
+                "key-wall"
+        )) {
+
+            path =
+                    KEY_WALL;
+
+        } else if (type.equals(
                 "boss-drop-wall"
         )) {
 
@@ -499,6 +548,9 @@ public class NetherBossGatewayManager
         gateActive =
                 true;
 
+        gateOpened =
+                false;
+
         stagingTeleportTriggered =
                 false;
 
@@ -514,6 +566,12 @@ public class NetherBossGatewayManager
         plugin.getConfig()
                 .set(
                         IN_NETHER,
+                        false
+                );
+
+        plugin.getConfig()
+                .set(
+                        GATE_OPEN,
                         false
                 );
 
@@ -585,8 +643,8 @@ public class NetherBossGatewayManager
         );
 
         compassHolder.sendTitle(
-                "§5§lGATE COMPASS",
-                "§7The needle points toward another sealed passage.",
+                "§5§lTUNNEL GATE COMPASS",
+                "§7The needle points toward the portal passage.",
                 8,
                 45,
                 12
@@ -669,7 +727,7 @@ public class NetherBossGatewayManager
         }
 
         meta.setDisplayName(
-                "§5§lNether Gate Compass"
+                "§5§lTunnel Gate Compass"
         );
 
         meta.getPersistentDataContainer()
@@ -695,7 +753,7 @@ public class NetherBossGatewayManager
 
         meta.setLore(
                 List.of(
-                        "§7Points toward the sealed gate.",
+                        "§7Points toward the portal passage.",
                         "§8Someone else carries the Key."
                 )
         );
@@ -737,6 +795,15 @@ public class NetherBossGatewayManager
                                 false
                         );
 
+        /*
+         * FIRST WALL = PORTAL / PHASE TRIGGER.
+         *
+         * IMPORTANT: NO KEY is required here.
+         *
+         * The first participant who enters the configured portal wall phases
+         * the whole party to STAGING_DESTINATION, which should be positioned
+         * near the physical Key door.
+         */
         if (!inNether) {
 
             if (stagingTeleportTriggered
@@ -749,22 +816,11 @@ public class NetherBossGatewayManager
                 return;
             }
 
-            if (!hasKey(
-                    player
-            )) {
-
-                player.sendMessage(
-                        "§cThe sealed passage does not respond. The Key is missing."
-                );
-
-                return;
-            }
-
             stagingTeleportTriggered =
                     true;
 
-            consumeKey(
-                    player
+            participants.add(
+                    player.getUniqueId()
             );
 
             phasePartyToStagingArea();
@@ -773,10 +829,17 @@ public class NetherBossGatewayManager
         }
 
         /*
-         * SECOND invisible wall in the Nether.
+         * Once the party is at the staging area they must physically open the
+         * Key door before the Divider drop trigger is allowed to activate.
          *
-         * This is the new Crawler-lair-style drop trigger.
+         * The actual blocks in the Key door remain solid until gateOpened is
+         * true, so the party cannot simply walk through the unopened doorway.
          */
+        if (!gateOpened) {
+
+            return;
+        }
+
         if (bossDropTriggered
                 ||
                 !insideWall(
@@ -795,6 +858,349 @@ public class NetherBossGatewayManager
         );
 
         phasePartyDownAndStartBoss();
+    }
+
+    /*
+     * ========================================
+     * KEY THROW -> OPEN TUNNEL GATE
+     * ========================================
+     */
+
+    @EventHandler
+    public void onKeyDropped(
+            PlayerDropItemEvent event
+    ) {
+
+        if (!gateActive
+                ||
+                gateOpened) {
+
+            return;
+        }
+
+        Item dropped =
+                event.getItemDrop();
+
+        if (!isKeyItem(
+                dropped.getItemStack()
+        )) {
+
+            return;
+        }
+
+        Player thrower =
+                event.getPlayer();
+
+        participants.add(
+                thrower.getUniqueId()
+        );
+
+        /*
+         * A dropped item travels after PlayerDropItemEvent fires, so watch it
+         * for up to 10 seconds. If it enters the selected invisible Key-door
+         * volume, consume it and open the physical Key doorway.
+         *
+         * If the player misses, the Key simply remains as a normal dropped item
+         * and can be picked up and thrown again.
+         */
+        new BukkitRunnable() {
+
+            private int ticks;
+
+            @Override
+            public void run() {
+
+                ticks++;
+
+                if (!gateActive
+                        ||
+                        gateOpened
+                        ||
+                        !dropped.isValid()
+                        ||
+                        dropped.isDead()) {
+
+                    cancel();
+
+                    return;
+                }
+
+                if (insideWall(
+                        dropped.getLocation(),
+                        KEY_WALL
+                )) {
+
+                    dropped.remove();
+
+                    openTunnelGate(
+                            thrower
+                    );
+
+                    cancel();
+
+                    return;
+                }
+
+                if (ticks >= 200) {
+
+                    cancel();
+                }
+            }
+        }.runTaskTimer(
+                plugin,
+                1L,
+                1L
+        );
+    }
+
+    private void openTunnelGate(
+            Player keyBearer
+    ) {
+
+        if (gateOpened) {
+
+            return;
+        }
+
+        gateOpened =
+                true;
+
+        plugin.getConfig()
+                .set(
+                        GATE_OPEN,
+                        true
+                );
+
+        /*
+         * The party already crossed the portal before reaching this door.
+         * Keep the staging/Nether state true.
+         */
+        plugin.getConfig()
+                .set(
+                        IN_NETHER,
+                        true
+                );
+
+        plugin.saveConfig();
+
+        destroyBlocksInsideKeyWall();
+
+        for (Player player :
+                onlineParticipants()) {
+
+            player.sendTitle(
+                    "§6§lTHE KEY ANSWERS",
+                    "§7The tunnel gate breaks open.",
+                    6,
+                    40,
+                    12
+            );
+
+            player.playSound(
+                    player.getLocation(),
+                    Sound.BLOCK_VAULT_OPEN_SHUTTER,
+                    1.4f,
+                    0.7f
+            );
+        }
+
+        if (keyBearer != null
+                &&
+                keyBearer.isOnline()) {
+
+            keyBearer.sendMessage(
+                    "§6The Key dissolves as the tunnel gate opens."
+            );
+        }
+    }
+
+    private void destroyBlocksInsideKeyWall() {
+
+        Location first =
+                loadLocation(
+                        KEY_WALL + ".pos1"
+                );
+
+        Location second =
+                loadLocation(
+                        KEY_WALL + ".pos2"
+                );
+
+        if (first == null
+                ||
+                second == null
+                ||
+                first.getWorld() == null
+                ||
+                second.getWorld() == null
+                ||
+                !first.getWorld()
+                        .equals(
+                                second.getWorld()
+                        )) {
+
+            broadcast(
+                    "§cThe tunnel gate wall has not been configured correctly."
+            );
+
+            return;
+        }
+
+        World world =
+                first.getWorld();
+
+        int minX =
+                Math.min(
+                        first.getBlockX(),
+                        second.getBlockX()
+                );
+
+        int maxX =
+                Math.max(
+                        first.getBlockX(),
+                        second.getBlockX()
+                );
+
+        int minY =
+                Math.min(
+                        first.getBlockY(),
+                        second.getBlockY()
+                );
+
+        int maxY =
+                Math.max(
+                        first.getBlockY(),
+                        second.getBlockY()
+                );
+
+        int minZ =
+                Math.min(
+                        first.getBlockZ(),
+                        second.getBlockZ()
+                );
+
+        int maxZ =
+                Math.max(
+                        first.getBlockZ(),
+                        second.getBlockZ()
+                );
+
+        for (int x = minX;
+             x <= maxX;
+             x++) {
+
+            for (int y = minY;
+                 y <= maxY;
+                 y++) {
+
+                for (int z = minZ;
+                     z <= maxZ;
+                     z++) {
+
+                    Material material =
+                            world.getBlockAt(
+                                            x,
+                                            y,
+                                            z
+                                    )
+                                    .getType();
+
+                    if (material
+                            ==
+                            Material.AIR
+                            ||
+                            material
+                                    ==
+                                    Material.CAVE_AIR
+                            ||
+                            material
+                                    ==
+                                    Material.VOID_AIR
+                            ||
+                            material
+                                    ==
+                                    Material.BEDROCK) {
+
+                        continue;
+                    }
+
+                    world.getBlockAt(
+                                    x,
+                                    y,
+                                    z
+                            )
+                            .setType(
+                                    Material.AIR,
+                                    false
+                            );
+                }
+            }
+        }
+
+        Location center =
+                first.clone()
+                        .add(
+                                second
+                                        .toVector()
+                                        .subtract(
+                                                first.toVector()
+                                        )
+                                        .multiply(
+                                                0.5
+                                        )
+                        );
+
+        world.spawnParticle(
+                Particle.EXPLOSION,
+                center,
+                12,
+                1.8,
+                2.0,
+                1.8,
+                0.02
+        );
+
+        world.playSound(
+                center,
+                Sound.ENTITY_GENERIC_EXPLODE,
+                1.8f,
+                0.65f
+        );
+    }
+
+    private boolean isKeyItem(
+            ItemStack item
+    ) {
+
+        if (item == null
+                ||
+                item.getType()
+                        !=
+                        Material.PAPER) {
+
+            return false;
+        }
+
+        ItemMeta meta =
+                item.getItemMeta();
+
+        if (meta == null) {
+
+            return false;
+        }
+
+        Byte marker =
+                meta.getPersistentDataContainer()
+                        .get(
+                                keyItemKey,
+                                PersistentDataType.BYTE
+                        );
+
+        return marker != null
+                &&
+                marker
+                        ==
+                        (byte) 1;
     }
 
     private void phasePartyToStagingArea() {
@@ -826,7 +1232,7 @@ public class NetherBossGatewayManager
         phasePlayers(
                 players,
                 destination,
-                "§4§lTHE NETHER",
+                "§8§lLEGACY TRANSITION",
                 "§7The gate tears open.",
                 55,
                 () -> {
@@ -1127,16 +1533,14 @@ public class NetherBossGatewayManager
             Player player
     ) {
 
-        if (!gateActive) {
+        completeSecondBoss();
+
+        if (player != null) {
 
             player.sendMessage(
-                    "§cThe Nether boss stage is not active."
+                    "§6DEBUG: §fDivider stage completed."
             );
-
-            return false;
         }
-
-        completeSecondBoss();
 
         return true;
     }
@@ -1170,8 +1574,24 @@ public class NetherBossGatewayManager
                     );
         }
 
+        List<Player> recipients =
+                onlineParticipants();
+
+        /*
+         * Debug-starting The Divider bypasses the normal gateway stage, so the
+         * gateway participant set can be empty. The final story signal must
+         * still reach everybody.
+         */
+        if (recipients.isEmpty()) {
+
+            recipients =
+                    new ArrayList<>(
+                            Bukkit.getOnlinePlayers()
+                    );
+        }
+
         for (Player player :
-                onlineParticipants()) {
+                recipients) {
 
             player.sendTitle(
                     "§5§lUse the Matrix.",
@@ -1831,6 +2251,9 @@ public class NetherBossGatewayManager
         gateActive =
                 false;
 
+        gateOpened =
+                false;
+
         stagingTeleportTriggered =
                 false;
 
@@ -1844,6 +2267,12 @@ public class NetherBossGatewayManager
         plugin.getConfig()
                 .set(
                         ACTIVE,
+                        false
+                );
+
+        plugin.getConfig()
+                .set(
+                        GATE_OPEN,
                         false
                 );
 
