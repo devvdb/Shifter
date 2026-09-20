@@ -326,6 +326,8 @@ public class WalkerModel {
 
     private final Walker walker;
 
+    private final double modelScale;
+
     private final List<ModelPart> parts =
             new ArrayList<>();
 
@@ -349,6 +351,9 @@ public class WalkerModel {
 
         this.walker =
                 walker;
+
+        this.modelScale =
+                walker.getModelScale();
 
         spawnModel(
                 root
@@ -999,11 +1004,29 @@ public class WalkerModel {
                 0
         );
 
+        Vector3f scaledTranslation =
+                new Vector3f(
+                        translation
+                )
+                        .mul(
+                                (float)
+                                        modelScale
+                        );
+
+        Vector3f scaledScale =
+                new Vector3f(
+                        scale
+                )
+                        .mul(
+                                (float)
+                                        modelScale
+                        );
+
         ModelPart part =
                 new ModelPart(
                         display,
-                        translation,
-                        scale,
+                        scaledTranslation,
+                        scaledScale,
                         yaw,
                         group,
                         damageable,
@@ -1279,15 +1302,25 @@ public class WalkerModel {
             );
         }
 
+        double pivotX =
+                MODEL_PIVOT_X
+                        *
+                        modelScale;
+
+        double pivotZ =
+                MODEL_PIVOT_Z
+                        *
+                        modelScale;
+
         double relativeX =
                 original.x
                         -
-                        MODEL_PIVOT_X;
+                        pivotX;
 
         double relativeZ =
                 original.z
                         -
-                        MODEL_PIVOT_Z;
+                        pivotZ;
 
         double radians =
                 Math.toRadians(
@@ -1316,7 +1349,7 @@ public class WalkerModel {
 
         return new Vector3f(
                 (float) (
-                        MODEL_PIVOT_X
+                        pivotX
                                 +
                                 rotatedX
                 ),
@@ -1324,7 +1357,7 @@ public class WalkerModel {
                 original.y,
 
                 (float) (
-                        MODEL_PIVOT_Z
+                        pivotZ
                                 +
                                 rotatedZ
                 )

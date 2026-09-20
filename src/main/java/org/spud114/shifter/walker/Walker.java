@@ -2,8 +2,10 @@ package org.spud114.shifter.walker;
 
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 import org.spud114.shifter.walker.combat.WalkerCombat;
+import org.spud114.shifter.Shifter;
 
 public class Walker {
 
@@ -68,6 +70,12 @@ public class Walker {
 
     private final Player player;
 
+    private final Shifter plugin;
+
+    private final boolean utilityMode;
+
+    private final double modelScale;
+
     private final WalkerModel model;
 
     private final WalkerLeg legA;
@@ -124,6 +132,22 @@ public class Walker {
         this.player =
                 player;
 
+        this.plugin =
+                JavaPlugin.getPlugin(
+                        Shifter.class
+                );
+
+        this.utilityMode =
+                plugin.getStoryArcManager()
+                        .isPostArcOne();
+
+        this.modelScale =
+                utilityMode
+                        ?
+                        0.80
+                        :
+                        1.00;
+
         this.defeatCompleteCallback =
                 defeatCompleteCallback != null
                         ?
@@ -170,7 +194,8 @@ public class Walker {
                                 0,
                                 0,
                                 0
-                        )
+                        ),
+                        modelScale
                 );
 
         /*
@@ -184,7 +209,8 @@ public class Walker {
                                 -91.0,
                                 0,
                                 -19.8125
-                        )
+                        ),
+                        modelScale
                 );
 
         /*
@@ -198,7 +224,8 @@ public class Walker {
                                 -49.25,
                                 0,
                                 56.0625
-                        )
+                        ),
+                        modelScale
                 );
 
         /*
@@ -947,9 +974,9 @@ public class Walker {
         return rootLocation
                 .clone()
                 .add(
-                        CORE_X,
-                        CORE_Y,
-                        CORE_Z
+                        CORE_X * modelScale,
+                        CORE_Y * modelScale,
+                        CORE_Z * modelScale
                 );
     }
 
@@ -958,9 +985,69 @@ public class Walker {
         return getHeavyCoreLocation()
                 .add(
                         0,
-                        PLAYER_HEIGHT_ABOVE_CORE,
+                        PLAYER_HEIGHT_ABOVE_CORE * modelScale,
                         0
                 );
+    }
+
+    public boolean isUtilityMode() {
+
+        return utilityMode;
+    }
+
+    public double getModelScale() {
+
+        return modelScale;
+    }
+
+    /**
+     * Passenger viewing point for the smaller Arc-2/3 Walker.
+     */
+    public Location getRideLocation() {
+
+        Location core =
+                getHeavyCoreLocation();
+
+        return core.add(
+                0,
+                (15.0 * modelScale) / 2.0 + 3.0,
+                0
+        );
+    }
+
+    /**
+     * Safe center-ground location used when a rider dismounts or the
+     * owner unshifts.
+     */
+    public Location getSafeGroundLocation() {
+
+        Location center =
+                getHeavyCoreLocation();
+
+        int x =
+                center.getBlockX();
+
+        int z =
+                center.getBlockZ();
+
+        int y =
+                center.getWorld()
+                        .getHighestBlockAt(
+                                x,
+                                z
+                        )
+                        .getY()
+                        +
+                        1;
+
+        return new Location(
+                center.getWorld(),
+                x + 0.5,
+                y,
+                z + 0.5,
+                player.getLocation().getYaw(),
+                0.0f
+        );
     }
 
     public Player getPlayer() {
@@ -1034,6 +1121,14 @@ public class Walker {
         right =
                 false;
 
+        if (plugin.getWalkerRideManager() != null) {
+
+            plugin.getWalkerRideManager()
+                    .releaseRiders(
+                            this
+                    );
+        }
+
         combat.remove();
         model.remove();
     }
@@ -1057,6 +1152,14 @@ public class Walker {
 
         right =
                 false;
+
+        if (plugin.getWalkerRideManager() != null) {
+
+            plugin.getWalkerRideManager()
+                    .releaseRiders(
+                            this
+                    );
+        }
 
         combat.remove();
 

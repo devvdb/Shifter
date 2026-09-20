@@ -70,6 +70,97 @@ public class ShiftCommand
 
         /*
          * ========================================
+         * STORY ARC
+         * ========================================
+         *
+         * /shift story
+         * /shift story <1|2|3>
+         */
+        if (args.length > 0
+                &&
+                args[0].equalsIgnoreCase(
+                        "story"
+                )) {
+
+            if (!sender.isOp()) {
+
+                sender.sendMessage(
+                        "§cStory arc commands are OP-only."
+                );
+
+                return true;
+            }
+
+            if (args.length == 1) {
+
+                int current =
+                        plugin.getStoryArcManager()
+                                .getCurrentArc();
+
+                sender.sendMessage(
+                        "§5§lCurrent story arc: §f"
+                                +
+                                current
+                );
+
+                sender.sendMessage(
+                        current == 1
+                                ?
+                                "§7Arc 1: original Herobrine story behavior."
+                                :
+                                current == 2
+                                        ?
+                                        "§7Arc 2: Ten Beasts preparation / transition."
+                                        :
+                                        "§7Arc 3: final-plan arc; Beast Binding powers may activate."
+                );
+
+                return true;
+            }
+
+            int requested;
+
+            try {
+
+                requested =
+                        Integer.parseInt(
+                                args[1]
+                        );
+
+            } catch (NumberFormatException exception) {
+
+                sender.sendMessage(
+                        "§cUsage: /shift story <1|2|3>"
+                );
+
+                return true;
+            }
+
+            if (!plugin.getStoryArcManager()
+                    .setCurrentArc(
+                            requested
+                    )) {
+
+                sender.sendMessage(
+                        "§cStory arc must be 1, 2, or 3."
+                );
+
+                return true;
+            }
+
+            sender.sendMessage(
+                    "§aStory arc set to §f"
+                            +
+                            requested
+                            +
+                            "§a."
+            );
+
+            return true;
+        }
+
+        /*
+         * ========================================
          * ITEM COMMANDS
          * ========================================
          */
@@ -1905,19 +1996,21 @@ public class ShiftCommand
 
         /*
          * ========================================
-         * OPTIONAL RELIC WEAPONS
+         * OPTIONAL RELICS
          * ========================================
          *
-         * /shift item weapon <heartforge|gale|voidwing> <player>
+         * Preferred:
+         * /shift item relic <type> <player>
+         *
+         * "weapon" remains as a backward-compatible alias.
          */
-        if (action.equals(
-                "weapon"
-        )) {
+        if (action.equals("relic")
+                || action.equals("weapon")) {
 
             if (args.length < 4) {
 
                 sender.sendMessage(
-                        "§cUsage: /shift item weapon <heartforge|gale|voidwing> <player>"
+                        "§cUsage: /shift item relic <heartforge|gale|voidwing|gravetide|ashenstep|wardensbell|frostbound|echoshard> <player>"
                 );
 
                 return true;
@@ -1938,13 +2031,13 @@ public class ShiftCommand
             }
 
             plugin.getRelicWeaponManager()
-                    .giveWeapon(
+                    .giveRelic(
                             online,
                             args[2]
                     );
 
             sender.sendMessage(
-                    "§aRelic weapon given to "
+                    "§aRelic given to "
                             +
                             online.getName()
                             +
@@ -2061,7 +2154,7 @@ public class ShiftCommand
         );
 
         sender.sendMessage(
-                "§e/shift item weapon <heartforge|gale|voidwing> <player>"
+                "§e/shift item relic <heartforge|gale|voidwing|gravetide|ashenstep|wardensbell|frostbound|echoshard> <player>"
         );
 
         sender.sendMessage(

@@ -8,6 +8,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.spud114.shifter.Shifter;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -604,6 +605,18 @@ public class TeleportationMatrixManager
         ItemStack matrix =
                 createMatrix();
 
+        if (plugin instanceof Shifter shifter
+                &&
+                shifter.getRelicLifecycleManager() != null) {
+
+            shifter.getRelicLifecycleManager()
+                    .assignOwner(
+                            matrix,
+                            player,
+                            "teleportation_matrix"
+                    );
+        }
+
         var leftovers =
                 player.getInventory()
                         .addItem(
@@ -945,13 +958,13 @@ public class TeleportationMatrixManager
                             :
                             (
                                     Math.PI
-                                    *
-                                    2.0
-                                    *
-                                    i
+                                            *
+                                            2.0
+                                            *
+                                            i
                             )
-                            /
-                            count;
+                                    /
+                                    count;
 
             Location playerDestination =
                     destination.clone();

@@ -282,7 +282,21 @@ public class DrifterManager implements Listener {
 
     public void giveMagnet(Player player) {
         if (player == null) return;
-        var leftovers = player.getInventory().addItem(createMagnet());
+
+        ItemStack magnet =
+                createMagnet();
+
+        if (plugin.getRelicLifecycleManager() != null) {
+
+            plugin.getRelicLifecycleManager()
+                    .assignOwner(
+                            magnet,
+                            player,
+                            "technician_magnet"
+                    );
+        }
+
+        var leftovers = player.getInventory().addItem(magnet);
         for (ItemStack item : leftovers.values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
@@ -1142,7 +1156,7 @@ public class DrifterManager implements Listener {
                 findNearestStunned(player.getLocation());
 
         if (instance == null) {
-            player.sendMessage("§cNo eligible Drifter is in Magnet range.");
+            player.sendMessage("§cNo eligible Drifter is available for The Magnet.");
             return;
         }
 
@@ -1413,8 +1427,12 @@ public class DrifterManager implements Listener {
 
         DrifterInstance nearest = null;
         double nearestDistance =
-                STAGE4_MAGNET_MAX_RANGE * STAGE4_MAGNET_MAX_RANGE;
+                Double.MAX_VALUE;
 
+        /*
+         * No range gate. If an eligible Stage-4 Drifter is active in the
+         * Technician's world, The Magnet can attempt to catch it.
+         */
         for (DrifterInstance instance : getAllInstances()) {
             if (!instance.isStageFour()
                     || instance.state != DrifterState.STAGE4_FLYING) {
@@ -1425,7 +1443,7 @@ public class DrifterManager implements Listener {
             if (head.getWorld() != location.getWorld()) continue;
 
             double distance = head.distanceSquared(location);
-            if (distance <= nearestDistance) {
+            if (distance < nearestDistance) {
                 nearestDistance = distance;
                 nearest = instance;
             }
@@ -1621,8 +1639,7 @@ public class DrifterManager implements Listener {
                 0.05
         );
 
-        if (distance > STAGE4_MAGNET_MAX_RANGE + 8.0
-                || instance.ticks >= instance.stateUntilTick) {
+        if (instance.ticks >= instance.stateUntilTick) {
             stageFourBreakFree(instance);
         }
     }
@@ -2343,7 +2360,7 @@ public class DrifterManager implements Listener {
 
     private DrifterInstance findNearestStunned(Location location) {
         DrifterInstance nearest = null;
-        double distance = MAGNET_RANGE * MAGNET_RANGE;
+        double distance = Double.MAX_VALUE;
         for (DrifterInstance instance : getAllInstances()) {
             if (instance.state != DrifterState.STUNNED) continue;
             int segment = findNextMagnetSegment(instance);

@@ -13,6 +13,7 @@ import org.spud114.shifter.story.NetherTitanBossManager;
 import org.spud114.shifter.story.SurvivorRallyManager;
 import org.spud114.shifter.story.SniperSpoilerGuard;
 import org.spud114.shifter.story.DrifterManager;
+import org.spud114.shifter.story.DuneDimensionManager;
 import org.spud114.shifter.story.FinaleManager;
 import org.spud114.shifter.story.ShifterStoryManager;
 import org.spud114.shifter.story.ShrineHitListener;
@@ -26,11 +27,20 @@ import org.spud114.shifter.story.StoryIntroManager;
 import org.spud114.shifter.story.TeleportationMatrixManager;
 import org.spud114.shifter.walker.combat.WalkerHitListener;
 import org.spud114.shifter.story.RelicWeaponManager;
+import org.spud114.shifter.story.RelicLifecycleManager;
+import org.spud114.shifter.story.StoryArcManager;
+import org.spud114.shifter.walker.WalkerRideManager;
 
 public final class Shifter
         extends JavaPlugin {
 
     private ShiftManager shiftManager;
+
+    private StoryArcManager storyArcManager;
+
+    private RelicLifecycleManager relicLifecycleManager;
+
+    private WalkerRideManager walkerRideManager;
 
     private RelicWeaponManager relicWeaponManager;
 
@@ -83,6 +93,11 @@ public final class Shifter
          * ========================================
          */
 
+        storyArcManager =
+                new StoryArcManager(
+                        this
+                );
+
         storyManager =
                 new ShifterStoryManager(
                         this
@@ -112,6 +127,16 @@ public final class Shifter
 
         shrineManager =
                 new ShrineManager(
+                        this
+                );
+
+        relicLifecycleManager =
+                new RelicLifecycleManager(
+                        this
+                );
+
+        walkerRideManager =
+                new WalkerRideManager(
                         this
                 );
 
@@ -358,6 +383,24 @@ public final class Shifter
         getServer()
                 .getPluginManager()
                 .registerEvents(
+                        relicLifecycleManager,
+                        this
+                );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        walkerRideManager,
+                        this
+                );
+
+        DuneDimensionManager.initialize(
+                this
+        );
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
                         relicWeaponManager,
                         this
                 );
@@ -484,6 +527,10 @@ public final class Shifter
 
                             shrineManager.tick();
 
+                            compassManager.tick();
+
+                            walkerRideManager.tick();
+
                             drifterManager.tick();
 
                             crawlerManager.tick();
@@ -609,6 +656,21 @@ public final class Shifter
      * GETTERS
      * ========================================
      */
+
+    public StoryArcManager getStoryArcManager() {
+
+        return storyArcManager;
+    }
+
+    public RelicLifecycleManager getRelicLifecycleManager() {
+
+        return relicLifecycleManager;
+    }
+
+    public WalkerRideManager getWalkerRideManager() {
+
+        return walkerRideManager;
+    }
 
     public ShrineManager getShrineManager() {
 

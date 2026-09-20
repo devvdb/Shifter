@@ -19,7 +19,12 @@ public class ShiftTabCompleter implements TabCompleter {
             String[] args
     ) {
         if (args.length == 1) {
-            return filter(List.of("role", "item", "debug"), args[0]);
+            return filter(List.of("role", "item", "debug", "story"), args[0]);
+        }
+
+
+        if (args.length == 2 && args[0].equalsIgnoreCase("story")) {
+            return filter(List.of("1", "2", "3"), args[1]);
         }
 
         if (args.length == 2 && args[0].equalsIgnoreCase("role")) {
@@ -31,7 +36,7 @@ public class ShiftTabCompleter implements TabCompleter {
 
         if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
             return filter(
-                    List.of("matrix", "sniper", "weapon", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
+                    List.of("matrix", "sniper", "relic", "weapon", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
                     args[1]
             );
         }
@@ -103,13 +108,19 @@ public class ShiftTabCompleter implements TabCompleter {
 
         if (args.length == 3
                 && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("weapon")) {
+                && (args[1].equalsIgnoreCase("relic")
+                || args[1].equalsIgnoreCase("weapon"))) {
 
             return filter(
                     List.of(
                             "heartforge",
                             "gale",
-                            "voidwing"
+                            "voidwing",
+                            "gravetide",
+                            "ashenstep",
+                            "wardensbell",
+                            "frostbound",
+                            "echoshard"
                     ),
                     args[2]
             );
@@ -117,7 +128,8 @@ public class ShiftTabCompleter implements TabCompleter {
 
         if (args.length == 4
                 && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("weapon")) {
+                && (args[1].equalsIgnoreCase("relic")
+                || args[1].equalsIgnoreCase("weapon"))) {
 
             return playerNames(
                     args[3]

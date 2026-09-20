@@ -107,13 +107,13 @@ public class NetherTitanBossManager
      * 1 / 1.5 = 0.666666...
      */
     private static final float MODEL_SCALE =
-            2.0f / 3.0f;
+            0.90f;
 
     private static final double WALK_SPEED =
             0.22;
 
     private static final double AXE_DAMAGE =
-            18.0;
+            8.0;
 
     private static final double PHASE_TWO_BOW_DAMAGE =
             12.0;
@@ -649,7 +649,7 @@ public class NetherTitanBossManager
 
             if (distance
                     >
-                    14.0) {
+                    6.0) {
 
                 Vector movement =
                         toTarget.normalize()
@@ -1714,27 +1714,6 @@ public class NetherTitanBossManager
             return false;
         }
 
-        double distance =
-                technician.getLocation()
-                        .distance(
-                                phaseTwoHeadLocation
-                        );
-
-        if (distance
-                >
-                MAGNET_RANGE) {
-
-            technician.sendMessage(
-                    "§cMove within "
-                            +
-                            (int) MAGNET_RANGE
-                            +
-                            " blocks of the Titan's head."
-            );
-
-            return true;
-        }
-
         double relativeHeight =
                 phaseTwoHeadLocation.getY()
                         -
@@ -2595,83 +2574,14 @@ public class NetherTitanBossManager
             Vector3f offset
     ) {
 
-        if (!walkingVisual
-                ||
-                state
-                        !=
-                        State.WALKING) {
-
-            return;
-        }
-
-        boolean right =
-                isRightLegPart(
-                        index
-                );
-
-        boolean left =
-                isLeftLegPart(
-                        index
-                );
-
-        if (!right
-                &&
-                !left) {
-
-            return;
-        }
-
         /*
-         * Parts 0,2,4 are one complete leg chain.
-         * Parts 1,3,5 are the other complete leg chain.
+         * Preserve the exact supplied summon geometry.
          *
-         * IMPORTANT:
-         * Every part in a given chain receives the SAME translation.
-         * The previous version weighted the Bedrock foot differently
-         * from the Crying-Obsidian leg pieces, which physically pulled
-         * the foot away from its leg.
+         * The Divider still physically walks because tickWalking() advances
+         * the root toward its target. We intentionally do not inject extra
+         * per-leg translation here; that was the code which pulled the
+         * original feet/leg chains out of their authored positions.
          */
-        double phase =
-                walkCycle
-                        +
-                        (
-                                right
-                                        ?
-                                        0.0
-                                        :
-                                        Math.PI
-                        );
-
-        float forward =
-                (float) (
-                        Math.sin(
-                                phase
-                        )
-                                *
-                                2.15
-                                *
-                                MODEL_SCALE
-                );
-
-        float lift =
-                (float) (
-                        Math.max(
-                                0.0,
-                                Math.sin(
-                                        phase
-                                )
-                        )
-                                *
-                                1.10
-                                *
-                                MODEL_SCALE
-                );
-
-        offset.z +=
-                forward;
-
-        offset.y +=
-                lift;
     }
 
     /**

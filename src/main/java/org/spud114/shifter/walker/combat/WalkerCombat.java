@@ -344,6 +344,8 @@ public class WalkerCombat {
 
     private final Shifter plugin;
 
+    private final boolean utilityMode;
+
     private final List<WalkerSegment> legSegments =
             new ArrayList<>();
 
@@ -403,6 +405,9 @@ public class WalkerCombat {
                         Shifter.class
                 );
 
+        this.utilityMode =
+                walker.isUtilityMode();
+
         bossBar =
                 new WalkerBossBar(
                         walker
@@ -422,7 +427,36 @@ public class WalkerCombat {
                 walker.getLegC()
                         .getLandingSerial();
 
-        updateBossBar();
+        if (utilityMode) {
+
+            bossBar.remove();
+
+        } else {
+
+            updateBossBar();
+        }
+    }
+
+    public static Walker findWalkerForHitbox(
+            UUID hitboxId
+    ) {
+
+        WalkerSegment segment =
+                SEGMENT_REGISTRY.get(
+                        hitboxId
+                );
+
+        if (segment == null
+                ||
+                segment.getOwner()
+                        ==
+                        null) {
+
+            return null;
+        }
+
+        return segment.getOwner()
+                .walker;
     }
 
     /*
@@ -548,6 +582,25 @@ public class WalkerCombat {
         }
 
         updateHitboxes();
+
+        /*
+         * Arc 2/3 Walker is traversal/utility, not a boss.
+         *
+         * It keeps Interaction hitboxes for right-click riding and can still
+         * shove hostile mobs, but it never destroys terrain, throws debris,
+         * damages players, exposes boss health, or enters boss phases.
+         */
+        if (utilityMode) {
+
+            if (tickCounter % 2L == 0L) {
+
+                handleSideCollisions();
+            }
+
+            handleFootLandings();
+
+            return;
+        }
 
         /*
          * Debug visualization refreshes 10 times/second.
@@ -692,11 +745,16 @@ public class WalkerCombat {
             Player attacker
     ) {
 
+        if (utilityMode) {
+
+            return;
+        }
+
         if (phase ==
                 WalkerPhase.DEFEATED
                 ||
                 phase ==
-                WalkerPhase.DEFEAT_CINEMATIC) {
+                        WalkerPhase.DEFEAT_CINEMATIC) {
 
             return;
         }
@@ -1436,6 +1494,38 @@ public class WalkerCombat {
 
         World world =
                 foot.getWorld();
+
+        if (utilityMode) {
+
+            world.playSound(
+                    foot,
+                    Sound.ENTITY_GENERIC_EXPLODE,
+                    2.0f,
+                    0.9f
+            );
+
+            world.spawnParticle(
+                    Particle.CLOUD,
+                    foot.clone().add(
+                            0,
+                            1,
+                            0
+                    ),
+                    12,
+                    3,
+                    0.8,
+                    3,
+                    0.03
+            );
+
+            knockbackHostileEntitiesFrom(
+                    foot,
+                    NORMAL_SMASH_RADIUS + 10.0,
+                    2.4
+            );
+
+            return;
+        }
 
         world.playSound(
                 foot,
@@ -2228,6 +2318,15 @@ public class WalkerCombat {
                             radius
                     )) {
 
+                if (utilityMode
+                        &&
+                        !isUtilityHostile(
+                                entity
+                        )) {
+
+                    continue;
+                }
+
                 /*
                  * Never launch the player controlling
                  * this Shifter.
@@ -2329,13 +2428,13 @@ public class WalkerCombat {
         if (entity instanceof Player player) {
 
 
-        if (plugin.getStoryLifeManager() != null) {
+            if (plugin.getStoryLifeManager() != null) {
 
-            plugin.getStoryLifeManager()
-                    .markShifterDamage(
-                            player
-                    );
-        }
+                plugin.getStoryLifeManager()
+                        .markShifterDamage(
+                                player
+                        );
+            }
             markFlung(
                     player
             );
@@ -2362,6 +2461,39 @@ public class WalkerCombat {
                         last
                         <
                         COLLISION_COOLDOWN;
+    }
+
+    private boolean isUtilityHostile(
+            LivingEntity entity
+    ) {
+
+        return entity instanceof Enemy;
+    }
+
+    private void knockbackHostileEntitiesFrom(
+            Location center,
+            double radius,
+            double strength
+    ) {
+
+        for (LivingEntity entity :
+                getNearbyLivingEntities(
+                        center,
+                        radius
+                )) {
+
+            if (!isUtilityHostile(
+                    entity
+            )) {
+
+                continue;
+            }
+
+            knockbackLivingEntity(
+                    entity,
+                    center
+            );
+        }
     }
 
     private void knockbackLivingEntitiesFrom(
@@ -2562,6 +2694,11 @@ public class WalkerCombat {
      */
 
     private void updateBossBar() {
+
+        if (utilityMode) {
+
+            return;
+        }
 
         if (phase ==
                 WalkerPhase.PHASE_ONE_LEGS) {

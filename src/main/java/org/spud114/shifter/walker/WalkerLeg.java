@@ -49,6 +49,8 @@ public class WalkerLeg {
 
     private final World world;
 
+    private final double modelScale;
+
     /*
      * Original foot position from your model.
      */
@@ -79,11 +81,30 @@ public class WalkerLeg {
             Vector localFootAnchor
     ) {
 
+        this(
+                world,
+                localFootAnchor,
+                1.0
+        );
+    }
+
+    public WalkerLeg(
+            World world,
+            Vector localFootAnchor,
+            double modelScale
+    ) {
+
         this.world =
                 world;
 
         this.localFootAnchor =
                 localFootAnchor.clone();
+
+        this.modelScale =
+                Math.max(
+                        0.10,
+                        modelScale
+                );
     }
 
     /*
@@ -192,7 +213,7 @@ public class WalkerLeg {
              * to reposition whenever the body climbs upward.
              */
             if (horizontalLag
-                    >= STEP_TRIGGER_DISTANCE) {
+                    >= STEP_TRIGGER_DISTANCE * modelScale) {
 
                 beginStep(
                         walkerRoot,
@@ -394,7 +415,7 @@ public class WalkerLeg {
 
             lead.normalize()
                     .multiply(
-                            STEP_LEAD_DISTANCE
+                            STEP_LEAD_DISTANCE * modelScale
                     );
 
             target.add(
@@ -473,15 +494,35 @@ public class WalkerLeg {
             double modelYawDegrees
     ) {
 
-        double relativeX =
+        double pivotX =
+                MODEL_PIVOT_X
+                        *
+                        modelScale;
+
+        double pivotZ =
+                MODEL_PIVOT_Z
+                        *
+                        modelScale;
+
+        double scaledAnchorX =
                 localFootAnchor.getX()
+                        *
+                        modelScale;
+
+        double scaledAnchorZ =
+                localFootAnchor.getZ()
+                        *
+                        modelScale;
+
+        double relativeX =
+                scaledAnchorX
                         -
-                        MODEL_PIVOT_X;
+                        pivotX;
 
         double relativeZ =
-                localFootAnchor.getZ()
+                scaledAnchorZ
                         -
-                        MODEL_PIVOT_Z;
+                        pivotZ;
 
         double radians =
                 Math.toRadians(
@@ -509,12 +550,12 @@ public class WalkerLeg {
                         relativeZ * cos;
 
         double finalX =
-                MODEL_PIVOT_X
+                pivotX
                         +
                         rotatedX;
 
         double finalZ =
-                MODEL_PIVOT_Z
+                pivotZ
                         +
                         rotatedZ;
 
@@ -522,7 +563,9 @@ public class WalkerLeg {
                 .clone()
                 .add(
                         finalX,
-                        localFootAnchor.getY(),
+                        localFootAnchor.getY()
+                                *
+                                modelScale,
                         finalZ
                 );
     }
@@ -540,7 +583,9 @@ public class WalkerLeg {
                 stepTarget.getY()
         )
                 +
-                STEP_HEIGHT;
+                STEP_HEIGHT
+                        *
+                        modelScale;
     }
 
     private double getGroundY(

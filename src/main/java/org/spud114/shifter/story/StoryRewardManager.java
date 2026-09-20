@@ -345,6 +345,17 @@ public class StoryRewardManager implements Listener {
     }
 
     private void giveItem(Player player, ItemStack item) {
+
+        if (plugin.getRelicLifecycleManager() != null) {
+
+            plugin.getRelicLifecycleManager()
+                    .assignOwner(
+                            item,
+                            player,
+                            "story_reward"
+                    );
+        }
+
         var leftovers = player.getInventory().addItem(item);
 
         for (ItemStack leftover : leftovers.values()) {

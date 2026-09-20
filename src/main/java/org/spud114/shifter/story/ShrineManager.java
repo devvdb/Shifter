@@ -16,6 +16,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -865,11 +866,18 @@ public class ShrineManager
                 continue;
             }
 
-            spawnShrine(
-                    stage,
-                    location,
-                    false
-            );
+            if (location.getWorld()
+                    .isChunkLoaded(
+                            location.getBlockX() >> 4,
+                            location.getBlockZ() >> 4
+                    )) {
+
+                spawnShrine(
+                        stage,
+                        location,
+                        false
+                );
+            }
         }
 
         for (Player player :
@@ -946,6 +954,10 @@ public class ShrineManager
 
         removeShrine(
                 stage
+        );
+
+        removeTaggedShrineEntitiesNear(
+                center
         );
 
         World world =
@@ -1114,6 +1126,10 @@ public class ShrineManager
         shrine.root =
                 root;
 
+        root.setPersistent(
+                true
+        );
+
         root.getPersistentDataContainer()
                 .set(
                         stageKey,
@@ -1156,6 +1172,10 @@ public class ShrineManager
 
             entity.addScoreboardTag(
                     PART_TAG
+            );
+
+            entity.setPersistent(
+                    true
             );
 
             if (!(entity instanceof BlockDisplay blockDisplay)) {
@@ -1251,6 +1271,10 @@ public class ShrineManager
                 true
         );
 
+        hitbox.setPersistent(
+                true
+        );
+
         hitbox.addScoreboardTag(
                 HITBOX_TAG
         );
@@ -1331,7 +1355,7 @@ public class ShrineManager
         );
 
         healthTag.setPersistent(
-                false
+                true
         );
 
         healthTag.addScoreboardTag(
@@ -1428,6 +1452,11 @@ public class ShrineManager
 
         tickCounter++;
 
+        if (tickCounter % 100L == 0L) {
+
+            ensureConfiguredShrinesPresent();
+        }
+
         for (ShrineInstance shrine :
                 new ArrayList<>(
                         shrines.values()
@@ -1445,6 +1474,165 @@ public class ShrineManager
                     shrine
             );
         }
+    }
+
+    @EventHandler
+    public void onChunkLoad(
+            ChunkLoadEvent event
+    ) {
+
+        for (int stage = 1;
+             stage <= 4;
+             stage++) {
+
+            Location configured =
+                    loadShrineLocation(
+                            stage
+                    );
+
+            if (configured == null
+                    ||
+                    configured.getWorld()
+                            !=
+                            event.getWorld()) {
+
+                continue;
+            }
+
+            if ((configured.getBlockX() >> 4)
+                    !=
+                    event.getChunk().getX()
+                    ||
+                    (configured.getBlockZ() >> 4)
+                            !=
+                            event.getChunk().getZ()) {
+
+                continue;
+            }
+
+            final int shrineStage =
+                    stage;
+
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> ensureShrinePresent(
+                                    shrineStage
+                            ),
+                            2L
+                    );
+        }
+    }
+
+    private void ensureConfiguredShrinesPresent() {
+
+        for (int stage = 1;
+             stage <= 4;
+             stage++) {
+
+            ensureShrinePresent(
+                    stage
+            );
+        }
+    }
+
+    private void ensureShrinePresent(
+            int stage
+    ) {
+
+        Location configured =
+                loadShrineLocation(
+                        stage
+                );
+
+        if (configured == null
+                ||
+                configured.getWorld()
+                        ==
+                        null) {
+
+            return;
+        }
+
+        World world =
+                configured.getWorld();
+
+        int chunkX =
+                configured.getBlockX()
+                        >>
+                        4;
+
+        int chunkZ =
+                configured.getBlockZ()
+                        >>
+                        4;
+
+        /*
+         * Never force-load distant shrine chunks. As soon as the configured
+         * chunk naturally loads, onChunkLoad() reconstructs the shrine.
+         */
+        if (!world.isChunkLoaded(
+                chunkX,
+                chunkZ
+        )) {
+
+            return;
+        }
+
+        ShrineInstance current =
+                shrines.get(
+                        stage
+                );
+
+        if (isRuntimeShrineHealthy(
+                current
+        )) {
+
+            return;
+        }
+
+        plugin.getLogger()
+                .warning(
+                        "Configured Shrine "
+                                +
+                                stage
+                                +
+                                " was missing after chunk load; reconstructing it."
+                );
+
+        spawnShrine(
+                stage,
+                configured,
+                false
+        );
+    }
+
+    private boolean isRuntimeShrineHealthy(
+            ShrineInstance shrine
+    ) {
+
+        if (shrine == null
+                ||
+                shrine.root
+                        ==
+                        null
+                ||
+                !shrine.root.isValid()
+                ||
+                shrine.root.isDead()
+                ||
+                shrine.hitbox
+                        ==
+                        null
+                ||
+                !shrine.hitbox.isValid()
+                ||
+                shrine.hitbox.isDead()) {
+
+            return false;
+        }
+
+        return true;
     }
 
     /*
@@ -3388,6 +3576,58 @@ public class ShrineManager
             if (entity != null
                     &&
                     entity.isValid()) {
+
+                entity.remove();
+            }
+        }
+    }
+
+    private void removeTaggedShrineEntitiesNear(
+            Location center
+    ) {
+
+        if (center == null
+                ||
+                center.getWorld()
+                        ==
+                        null) {
+
+            return;
+        }
+
+        for (Entity entity :
+                new ArrayList<>(
+                        center.getWorld()
+                                .getNearbyEntities(
+                                        center,
+                                        12,
+                                        12,
+                                        12
+                                )
+                )) {
+
+            Set<String> tags =
+                    entity.getScoreboardTags();
+
+            if (tags.contains(
+                    ROOT_TAG
+            )
+                    ||
+                    tags.contains(
+                            PART_TAG
+                    )
+                    ||
+                    tags.contains(
+                            HITBOX_TAG
+                    )
+                    ||
+                    tags.contains(
+                            HEALTH_TAG
+                    )) {
+
+                HITBOX_REGISTRY.remove(
+                        entity.getUniqueId()
+                );
 
                 entity.remove();
             }

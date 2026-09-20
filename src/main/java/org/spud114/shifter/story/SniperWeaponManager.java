@@ -103,7 +103,7 @@ public class SniperWeaponManager
         lore.add(
                 ChatColor.GRAY
                         +
-                        "Breaks Herobrine's protection."
+                        "Disrupts powerful supernatural defenses."
         );
 
         lore.add(
@@ -145,10 +145,23 @@ public class SniperWeaponManager
             return;
         }
 
+        ItemStack weapon =
+                createWeapon();
+
+        if (plugin.getRelicLifecycleManager() != null) {
+
+            plugin.getRelicLifecycleManager()
+                    .assignOwner(
+                            weapon,
+                            player,
+                            "sniper_disruptor"
+                    );
+        }
+
         var leftovers =
                 player.getInventory()
                         .addItem(
-                                createWeapon()
+                                weapon
                         );
 
         for (ItemStack leftover :

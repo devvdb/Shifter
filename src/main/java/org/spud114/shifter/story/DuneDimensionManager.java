@@ -6,6 +6,10 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.scheduler.BukkitTask;
 import org.spud114.shifter.Shifter;
@@ -34,7 +38,7 @@ import java.util.UUID;
  * Second use:
  * - returns every still-online player to the exact saved Location
  */
-public final class DuneDimensionManager {
+public final class DuneDimensionManager implements Listener {
 
     private static final String WORLD_NAME =
             "shifter_black_dunes";
@@ -53,9 +57,30 @@ public final class DuneDimensionManager {
 
     private static boolean active;
 
+    private static boolean listenerInitialized;
+
     private static BukkitTask nightTask;
 
     private DuneDimensionManager() {
+    }
+
+    public static void initialize(
+            Shifter plugin
+    ) {
+
+        if (listenerInitialized) {
+
+            return;
+        }
+
+        listenerInitialized =
+                true;
+
+        Bukkit.getPluginManager()
+                .registerEvents(
+                        new DuneDimensionManager(),
+                        plugin
+                );
     }
 
     public static boolean isActive() {
@@ -125,7 +150,11 @@ public final class DuneDimensionManager {
                 world
         );
 
-        buildBarrierWall(
+        repairLoadedTerrain(
+                world
+        );
+
+        removeLegacyBarrierWall(
                 world
         );
 
@@ -421,23 +450,207 @@ public final class DuneDimensionManager {
                         );
     }
 
-    private static void buildBarrierWall(
+    @EventHandler
+    public void onMove(
+            PlayerMoveEvent event
+    ) {
+
+        if (!active
+                ||
+                event.getTo()
+                        ==
+                        null
+                ||
+                !event.getPlayer()
+                        .getWorld()
+                        .getName()
+                        .equals(
+                                WORLD_NAME
+                        )
+                ||
+                event.getFrom()
+                        .getWorld()
+                        !=
+                        event.getTo()
+                                .getWorld()) {
+
+            return;
+        }
+
+        double fromZ =
+                event.getFrom()
+                        .getZ();
+
+        double toZ =
+                event.getTo()
+                        .getZ();
+
+        boolean crossingForward =
+                fromZ < WALL_Z
+                        &&
+                        toZ >= WALL_Z;
+
+        boolean crossingBackward =
+                fromZ > WALL_Z
+                        &&
+                        toZ <= WALL_Z;
+
+        if (!crossingForward
+                &&
+                !crossingBackward) {
+
+            return;
+        }
+
+        /*
+         * Infinite mathematical plane:
+         *
+         * - no Barrier blocks
+         * - no finite left/right edge
+         * - no vertical gap
+         * - applies at every X and every Y
+         */
+        event.setTo(
+                event.getFrom()
+        );
+    }
+
+    @EventHandler
+    public void onChunkLoad(
+            ChunkLoadEvent event
+    ) {
+
+        if (!event.getWorld()
+                .getName()
+                .equals(
+                        WORLD_NAME
+                )) {
+
+            return;
+        }
+
+        repairChunkFloor(
+                event.getWorld(),
+                event.getChunk().getX(),
+                event.getChunk().getZ()
+        );
+    }
+
+    private static void repairLoadedTerrain(
             World world
     ) {
 
-        /*
-         * 61 blocks wide and full world height.
-         *
-         * Players cannot jump over or tunnel under it,
-         * but they can walk around either end.
-         */
+        for (org.bukkit.Chunk chunk :
+                world.getLoadedChunks()) {
+
+            repairChunkFloor(
+                    world,
+                    chunk.getX(),
+                    chunk.getZ()
+            );
+        }
+    }
+
+    /**
+     * Older builds generated the Dunes only from Y=0 upward, leaving a
+     * visible void down to the world's true minimum height. Repair every
+     * loaded old chunk and all newly loaded old chunks.
+     */
+    private static void repairChunkFloor(
+            World world,
+            int chunkX,
+            int chunkZ
+    ) {
+
+        int minY =
+                world.getMinHeight();
+
+        if (minY >= 0) {
+
+            return;
+        }
+
+        int baseX =
+                chunkX << 4;
+
+        int baseZ =
+                chunkZ << 4;
+
+        for (int localX = 0;
+             localX < 16;
+             localX++) {
+
+            for (int localZ = 0;
+                 localZ < 16;
+                 localZ++) {
+
+                int x =
+                        baseX + localX;
+
+                int z =
+                        baseZ + localZ;
+
+                for (int y = minY;
+                     y < 0;
+                     y++) {
+
+                    if (world.getBlockAt(
+                                    x,
+                                    y,
+                                    z
+                            )
+                            .getType()
+                            ==
+                            Material.AIR) {
+
+                        world.getBlockAt(
+                                        x,
+                                        y,
+                                        z
+                                )
+                                .setType(
+                                        Material.BLACK_TERRACOTTA,
+                                        false
+                                );
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Removes the finite 61-block Barrier wall created by the old build.
+     * Terrain under the old wall is restored instead of leaving a trench.
+     */
+    private static void removeLegacyBarrierWall(
+            World world
+    ) {
+
         for (int x = -WALL_HALF_WIDTH;
              x <= WALL_HALF_WIDTH;
              x++) {
 
+            int surface =
+                    surfaceY(
+                            x,
+                            WALL_Z
+                    );
+
             for (int y = world.getMinHeight();
                  y < world.getMaxHeight();
                  y++) {
+
+                if (world.getBlockAt(
+                                x,
+                                y,
+                                WALL_Z
+                        )
+                        .getType()
+                        !=
+                        Material.BARRIER) {
+
+                    continue;
+                }
 
                 world.getBlockAt(
                                 x,
@@ -445,7 +658,11 @@ public final class DuneDimensionManager {
                                 WALL_Z
                         )
                         .setType(
-                                Material.BARRIER,
+                                y <= surface
+                                        ?
+                                        Material.BLACK_TERRACOTTA
+                                        :
+                                        Material.AIR,
                                 false
                         );
             }
@@ -562,10 +779,7 @@ public final class DuneDimensionManager {
                     );
 
             int minY =
-                    Math.max(
-                            world.getMinHeight(),
-                            0
-                    );
+                    world.getMinHeight();
 
             for (int localX = 0;
                  localX < 16;

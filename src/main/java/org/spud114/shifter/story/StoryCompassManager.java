@@ -17,11 +17,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.spud114.shifter.Shifter;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 public class StoryCompassManager implements Listener {
 
@@ -38,6 +41,8 @@ public class StoryCompassManager implements Listener {
     private final DrifterManager drifterManager;
     private final CrawlerManager crawlerManager;
     private final NamespacedKey stageKey;
+
+    private int glowTick;
 
     public StoryCompassManager(
             Shifter plugin,
@@ -195,7 +200,26 @@ public class StoryCompassManager implements Listener {
 
     public void giveCompass(Player player, int stage) {
         if (player == null) return;
-        giveItem(player, createCompass(stage));
+
+        ItemStack compass =
+                createCompass(
+                        stage
+                );
+
+        if (plugin.getRelicLifecycleManager() != null) {
+
+            plugin.getRelicLifecycleManager()
+                    .assignOwner(
+                            compass,
+                            player,
+                            "story_compass_" + stage
+                    );
+        }
+
+        giveItem(
+                player,
+                compass
+        );
     }
 
     /*
@@ -225,6 +249,8 @@ public class StoryCompassManager implements Listener {
             );
             return false;
         }
+
+        clearCurrentHolderGlow();
 
         plugin.getConfig().set(CONFIG_UNLOCKED_STAGE, stage);
         plugin.getConfig().set(CONFIG_CURRENT_HOLDER, null);
@@ -266,6 +292,18 @@ public class StoryCompassManager implements Listener {
                 player.getUniqueId().toString()
         );
         plugin.saveConfig();
+
+        applyCompassGlow(
+                player
+        );
+
+        player.sendMessage(
+                "§6§lYou received Story Compass "
+                        +
+                        stage
+                        +
+                        "§6."
+        );
 
         String subtitle;
 
@@ -470,6 +508,9 @@ public class StoryCompassManager implements Listener {
     }
 
     public void resetProgression() {
+
+        clearCurrentHolderGlow();
+
         plugin.getConfig().set(CONFIG_UNLOCKED_STAGE, null);
         plugin.getConfig().set(CONFIG_PENDING_STAGE, null);
         plugin.getConfig().set(CONFIG_CURRENT_HOLDER, null);
@@ -480,13 +521,230 @@ public class StoryCompassManager implements Listener {
 
     private void removeStoryCompassesFromOnlinePlayers() {
         for (Player player : Bukkit.getOnlinePlayers()) {
+
+            boolean removedAny =
+                    false;
+
             for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
                 ItemStack item = player.getInventory().getItem(slot);
 
                 if (isStoryCompass(item)) {
                     player.getInventory().setItem(slot, null);
+                    removedAny = true;
                 }
             }
+
+            if (removedAny) {
+
+                player.removePotionEffect(
+                        PotionEffectType.GLOWING
+                );
+            }
+        }
+    }
+
+    /**
+     * Keeps the actual compass holder glowing even if players deliberately
+     * hand the current compass to one another.
+     */
+    public void tick() {
+
+        glowTick++;
+
+        if (glowTick % 20
+                !=
+                0) {
+
+            return;
+        }
+
+        Player actualHolder =
+                null;
+
+        int activeStage =
+                plugin.getConfig()
+                        .getInt(
+                                CONFIG_UNLOCKED_STAGE,
+                                0
+                        );
+
+        if (activeStage <= 0) {
+
+            clearCurrentHolderGlow();
+            return;
+        }
+
+        for (Player player :
+                Bukkit.getOnlinePlayers()) {
+
+            if (hasCompassStage(
+                    player,
+                    activeStage
+            )) {
+
+                actualHolder =
+                        player;
+
+                break;
+            }
+        }
+
+        String configured =
+                plugin.getConfig()
+                        .getString(
+                                CONFIG_CURRENT_HOLDER
+                        );
+
+        UUID configuredId =
+                null;
+
+        if (configured != null) {
+
+            try {
+
+                configuredId =
+                        UUID.fromString(
+                                configured
+                        );
+
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+
+        if (actualHolder == null) {
+
+            if (configuredId != null) {
+
+                Player old =
+                        Bukkit.getPlayer(
+                                configuredId
+                        );
+
+                if (old != null) {
+
+                    old.removePotionEffect(
+                            PotionEffectType.GLOWING
+                    );
+                }
+            }
+
+            return;
+        }
+
+        if (configuredId == null
+                ||
+                !configuredId.equals(
+                        actualHolder.getUniqueId()
+                )) {
+
+            if (configuredId != null) {
+
+                Player old =
+                        Bukkit.getPlayer(
+                                configuredId
+                        );
+
+                if (old != null) {
+
+                    old.removePotionEffect(
+                            PotionEffectType.GLOWING
+                    );
+                }
+            }
+
+            plugin.getConfig()
+                    .set(
+                            CONFIG_CURRENT_HOLDER,
+                            actualHolder.getUniqueId()
+                                    .toString()
+                    );
+
+            plugin.saveConfig();
+        }
+
+        applyCompassGlow(
+                actualHolder
+        );
+    }
+
+    private boolean hasCompassStage(
+            Player player,
+            int stage
+    ) {
+
+        for (ItemStack item :
+                player.getInventory()
+                        .getContents()) {
+
+            if (getStage(
+                    item
+            )
+                    ==
+                    stage) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void applyCompassGlow(
+            Player player
+    ) {
+
+        if (player == null
+                ||
+                !player.isOnline()) {
+
+            return;
+        }
+
+        player.addPotionEffect(
+                new PotionEffect(
+                        PotionEffectType.GLOWING,
+                        20 * 60 * 60,
+                        0,
+                        false,
+                        false,
+                        false
+                )
+        );
+    }
+
+    private void clearCurrentHolderGlow() {
+
+        String value =
+                plugin.getConfig()
+                        .getString(
+                                CONFIG_CURRENT_HOLDER
+                        );
+
+        if (value == null) {
+
+            return;
+        }
+
+        try {
+
+            UUID id =
+                    UUID.fromString(
+                            value
+                    );
+
+            Player player =
+                    Bukkit.getPlayer(
+                            id
+                    );
+
+            if (player != null) {
+
+                player.removePotionEffect(
+                        PotionEffectType.GLOWING
+                );
+            }
+
+        } catch (IllegalArgumentException ignored) {
         }
     }
 

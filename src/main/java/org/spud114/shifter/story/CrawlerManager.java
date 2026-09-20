@@ -42,6 +42,10 @@ public class CrawlerManager implements Listener {
     private static final String SPAWNERS = BASE + ".spawners";
     private static final String CHAMBER = BASE + ".boss-chamber";
     private static final String COMPLETED = BASE + ".completed";
+    private static final String REPLAY_READY_AT = BASE + ".replay-ready-at";
+    private static final long REPLAY_COOLDOWN_MILLIS = 20L * 60L * 1000L;
+    private static final double REPLAY_SUPPLY_CHANCE = 0.35;
+    private static final double REPLAY_RELIC_CHANCE = 0.00005;
 
     private static final String TAG = "shifter_crawler";
     private static final String TAG_SPAWNER = "shifter_crawler_spawner";
@@ -487,7 +491,17 @@ public class CrawlerManager implements Listener {
 
         Player player = event.getPlayer();
         if (elevatorUsed.contains(player.getUniqueId())) return;
-        if (plugin.getConfig().getBoolean(COMPLETED, false)) return;
+
+        if (plugin.getStoryArcManager().isArcOne()
+                && plugin.getConfig().getBoolean(COMPLETED, false)) {
+            return;
+        }
+
+        if (plugin.getStoryArcManager().isPostArcOne()
+                && isReplayCoolingDown()) {
+            return;
+        }
+
         if (!insideElevatorWall(event.getTo())) return;
 
         beginElevator(player);
@@ -657,8 +671,11 @@ public class CrawlerManager implements Listener {
             return;
         }
 
-        plugin.getConfig().set(COMPLETED, false);
-        plugin.saveConfig();
+        if (plugin.getStoryArcManager().isArcOne()) {
+
+            plugin.getConfig().set(COMPLETED, false);
+            plugin.saveConfig();
+        }
 
         ensureSpawnerVisuals();
 
@@ -673,6 +690,15 @@ public class CrawlerManager implements Listener {
 
     public void tick() {
         tick++;
+
+        if (plugin.getStoryArcManager().isPostArcOne()
+                && tick % 20 == 0
+                && !waveActive
+                && !isReplayCoolingDown()
+                && spawners.isEmpty()) {
+
+            ensureSpawnerVisuals();
+        }
 
         if (waveActive && !transitioning && boss == null && tick >= nextWave) {
             spawnPack();
@@ -1071,6 +1097,13 @@ public class CrawlerManager implements Listener {
 
         if (liveSpawners()
                 .isEmpty()) {
+
+            if (plugin.getStoryArcManager()
+                    .isPostArcOne()) {
+
+                completeReplayEncounter();
+                return;
+            }
 
             /*
              * ========================================
@@ -3054,12 +3087,212 @@ public class CrawlerManager implements Listener {
         }
     }
 
+    private boolean isReplayCoolingDown() {
+
+        long readyAt =
+                plugin.getConfig()
+                        .getLong(
+                                REPLAY_READY_AT,
+                                0L
+                        );
+
+        return readyAt
+                >
+                System.currentTimeMillis();
+    }
+
+    private void completeReplayEncounter() {
+
+        waveActive =
+                false;
+
+        transitioning =
+                false;
+
+        removeNormalCrawlers();
+        removeFlyers();
+
+        forEachEncounterPlayer(
+                this::rollReplayRewards
+        );
+
+        long readyAt =
+                System.currentTimeMillis()
+                        +
+                        REPLAY_COOLDOWN_MILLIS;
+
+        plugin.getConfig()
+                .set(
+                        REPLAY_READY_AT,
+                        readyAt
+                );
+
+        plugin.saveConfig();
+
+        forEachEncounterPlayer(
+                player -> {
+
+                    player.sendTitle(
+                            "§6§lNEST CLEARED",
+                            "§7The Crawlers will return in 20 minutes.",
+                            8,
+                            50,
+                            12
+                    );
+
+                    player.playSound(
+                            player.getLocation(),
+                            Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                            1.2f,
+                            1.0f
+                    );
+                }
+        );
+
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        plugin,
+                        this::resetRuntime,
+                        20L
+                );
+    }
+
+    private void rollReplayRewards(
+            Player player
+    ) {
+
+        if (ThreadLocalRandom.current()
+                .nextDouble()
+                <
+                REPLAY_SUPPLY_CHANCE) {
+
+            ItemStack reward =
+                    createReplaySupplyReward();
+
+            var leftovers =
+                    player.getInventory()
+                            .addItem(
+                                    reward
+                            );
+
+            for (ItemStack extra :
+                    leftovers.values()) {
+
+                player.getWorld()
+                        .dropItemNaturally(
+                                player.getLocation(),
+                                extra
+                        );
+            }
+
+            player.sendMessage(
+                    "§6The nest left something useful behind."
+            );
+        }
+
+        /*
+         * Exact requested chance:
+         * 0.005% = 0.00005 = 1 in 20,000.
+         *
+         * These are OPTIONAL relics, not required story relics.
+         */
+        if (ThreadLocalRandom.current()
+                .nextDouble()
+                <
+                REPLAY_RELIC_CHANCE) {
+
+            String[] optionalRelics = {
+                    "heartforge",
+                    "gale",
+                    "voidwing",
+                    "gravetide",
+                    "ashenstep",
+                    "wardensbell",
+                    "frostbound",
+                    "echoshard"
+            };
+
+            String selected =
+                    optionalRelics[
+                            ThreadLocalRandom.current()
+                                    .nextInt(
+                                            optionalRelics.length
+                                    )
+                            ];
+
+            plugin.getRelicWeaponManager()
+                    .giveRelic(
+                            player,
+                            selected
+                    );
+
+            player.sendTitle(
+                    "§5§lRELIC FOUND",
+                    "§7Something old was buried in the nest.",
+                    10,
+                    60,
+                    15
+            );
+        }
+    }
+
+    private ItemStack createReplaySupplyReward() {
+
+        int roll =
+                ThreadLocalRandom.current()
+                        .nextInt(
+                                5
+                        );
+
+        return switch (roll) {
+
+            case 0 ->
+                    new ItemStack(
+                            Material.GOLDEN_APPLE,
+                            2
+                    );
+
+            case 1 ->
+                    new ItemStack(
+                            Material.DIAMOND,
+                            3
+                    );
+
+            case 2 ->
+                    new ItemStack(
+                            Material.ENDER_PEARL,
+                            6
+                    );
+
+            case 3 ->
+                    new ItemStack(
+                            Material.EXPERIENCE_BOTTLE,
+                            12
+                    );
+
+            default ->
+                    new ItemStack(
+                            Material.ARROW,
+                            24
+                    );
+        };
+    }
+
     /* =========================================================
        LOAD / RESET
        ========================================================= */
 
     public void loadConfiguredVisuals() {
         removeTaggedEntities();
+
+        if (plugin.getStoryArcManager().isPostArcOne()) {
+
+            if (!isReplayCoolingDown()) {
+                ensureSpawnerVisuals();
+            }
+
+            return;
+        }
 
         if (!plugin.getConfig().getBoolean(COMPLETED, false)) {
             ensureSpawnerVisuals();
