@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class ShiftTabCompleter implements TabCompleter {
 
@@ -19,9 +20,23 @@ public class ShiftTabCompleter implements TabCompleter {
             String[] args
     ) {
         if (args.length == 1) {
-            return filter(List.of("role", "item", "debug", "story"), args[0]);
+            List<String> commands = new ArrayList<>(List.of("help"));
+            if (sender instanceof Player) {
+                commands.addAll(List.of("shift", "unshift"));
+            }
+            if (sender.isOp()) {
+                commands.addAll(List.of("role", "item", "story"));
+                if (sender instanceof Player) {
+                    commands.add("debug");
+                }
+            }
+            return filter(commands, args[0]);
         }
 
+        if (!sender.isOp() || args.length == 0
+                || (args[0].equalsIgnoreCase("debug") && !(sender instanceof Player))) {
+            return List.of();
+        }
 
         if (args.length == 2 && args[0].equalsIgnoreCase("story")) {
             return filter(List.of("1", "2", "3"), args[1]);
@@ -184,10 +199,10 @@ public class ShiftTabCompleter implements TabCompleter {
             List<String> possibilities,
             String typed
     ) {
-        String lower = typed.toLowerCase();
+        String lower = typed.toLowerCase(Locale.ROOT);
         List<String> matches = new ArrayList<>();
         for (String possibility : possibilities) {
-            if (possibility.toLowerCase().startsWith(lower)) {
+            if (possibility.toLowerCase(Locale.ROOT).startsWith(lower)) {
                 matches.add(possibility);
             }
         }

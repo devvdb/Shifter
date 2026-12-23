@@ -2,9 +2,7 @@ package org.spud114.shifter;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -15,6 +13,7 @@ import org.spud114.shifter.walker.Walker;
 import org.spud114.shifter.walker.combat.WalkerCombat;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 public class ShiftCommand
@@ -50,215 +49,131 @@ public class ShiftCommand
             String[] args
     ) {
 
-        /*
-         * ========================================
-         * ROLE COMMANDS
-         * ========================================
-         */
-
-        if (args.length > 0
-                &&
-                args[0].equalsIgnoreCase(
-                        "role"
-                )) {
-
-            return handleRoleCommand(
-                    sender,
-                    args
-            );
+        if (args.length == 0) {
+            return showHelp(sender);
         }
 
-        /*
-         * ========================================
-         * STORY ARC
-         * ========================================
-         *
-         * /shift story
-         * /shift story <1|2|3>
-         */
-        if (args.length > 0
-                &&
-                args[0].equalsIgnoreCase(
-                        "story"
-                )) {
-
-            if (!sender.isOp()) {
-
-                sender.sendMessage(
-                        "§cStory arc commands are OP-only."
-                );
-
-                return true;
+        return switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "help" -> showHelp(sender);
+            case "shift", "unshift" -> handleTransformation(sender, args);
+            case "role" -> handleRoleCommand(sender, args);
+            case "story" -> handleStoryCommand(sender, args);
+            case "item" -> handleItemCommand(sender, args);
+            case "debug" -> handleDebugCommand(sender, args);
+            default -> {
+                sender.sendMessage("§cUnknown Shifter command. Use /shift help.");
+                yield true;
             }
+        };
+    }
 
-            if (args.length == 1) {
-
-                int current =
-                        plugin.getStoryArcManager()
-                                .getCurrentArc();
-
-                sender.sendMessage(
-                        "§5§lCurrent story arc: §f"
-                                +
-                                current
-                );
-
-                sender.sendMessage(
-                        current == 1
-                                ?
-                                "§7Arc 1: original Herobrine story behavior."
-                                :
-                                current == 2
-                                        ?
-                                        "§7Arc 2: Ten Beasts preparation / transition."
-                                        :
-                                        "§7Arc 3: final-plan arc; Beast Binding powers may activate."
-                );
-
-                return true;
+    private boolean showHelp(CommandSender sender) {
+        sender.sendMessage("§5§lShifter §7— §f/shift help");
+        if (sender instanceof Player) {
+            sender.sendMessage("§6Transformation");
+            sender.sendMessage("§e/shift shift §7— Transform into the Shifter");
+            sender.sendMessage("§e/shift unshift §7— End your transformation");
+        }
+        if (sender.isOp()) {
+            sender.sendMessage("§6Administration");
+            sender.sendMessage("§e/shift role §7— Manage story roles");
+            sender.sendMessage("§e/shift item §7— Give items and configure locations");
+            sender.sendMessage("§e/shift story [1|2|3] §7— View or change the story arc");
+            if (sender instanceof Player) {
+                sender.sendMessage("§e/shift debug §7— Walker, encounter and story tools");
             }
+        }
+        return true;
+    }
 
-            int requested;
+    private boolean handleTransformation(CommandSender sender, String[] args) {
+        if (args.length != 1) {
+            sender.sendMessage("§cUsage: /shift " + args[0]);
+        } else if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cOnly players can transform.");
+        } else if (args[0].equalsIgnoreCase("shift")) {
+            shiftManager.shift(player);
+        } else if (shiftManager.isShifted(player)) {
+            shiftManager.unshift(player);
+        } else {
+            player.sendMessage("§eYou are not shifted.");
+        }
+        return true;
+    }
 
-            try {
-
-                requested =
-                        Integer.parseInt(
-                                args[1]
-                        );
-
-            } catch (NumberFormatException exception) {
-
-                sender.sendMessage(
-                        "§cUsage: /shift story <1|2|3>"
-                );
-
-                return true;
-            }
-
-            if (!plugin.getStoryArcManager()
-                    .setCurrentArc(
-                            requested
-                    )) {
-
-                sender.sendMessage(
-                        "§cStory arc must be 1, 2, or 3."
-                );
-
-                return true;
-            }
+    private boolean handleStoryCommand(CommandSender sender, String[] args) {
+        if (!sender.isOp()) {
 
             sender.sendMessage(
-                    "§aStory arc set to §f"
-                            +
-                            requested
-                            +
-                            "§a."
+                    "§cStory arc commands are OP-only."
             );
 
             return true;
         }
 
-        /*
-         * ========================================
-         * ITEM COMMANDS
-         * ========================================
-         */
+        if (args.length == 1) {
 
-        if (args.length > 0
-                &&
-                args[0].equalsIgnoreCase(
-                        "item"
-                )) {
-
-            return handleItemCommand(
-                    sender,
-                    args
-            );
-        }
-
-        /*
-         * Everything below this point requires
-         * an actual player.
-         */
-        if (!(sender instanceof Player player)) {
+            int current =
+                    plugin.getStoryArcManager()
+                            .getCurrentArc();
 
             sender.sendMessage(
-                    "Only players can use /shift."
+                    "§5§lCurrent story arc: §f"
+                            +
+                            current
+            );
+
+            sender.sendMessage(
+                    current == 1
+                            ?
+                            "§7Arc 1: original Herobrine story behavior."
+                            :
+                            current == 2
+                                    ?
+                                    "§7Arc 2: Ten Beasts preparation / transition."
+                                    :
+                                    "§7Arc 3: final-plan arc; Beast Binding powers may activate."
             );
 
             return true;
         }
 
-        /*
-         * ========================================
-         * DEBUG COMMANDS
-         * ========================================
-         */
+        int requested;
 
-        if (args.length > 0
-                &&
-                args[0].equalsIgnoreCase(
-                        "debug"
+        try {
+
+            requested =
+                    Integer.parseInt(
+                            args[1]
+                    );
+
+        } catch (NumberFormatException exception) {
+
+            sender.sendMessage(
+                    "§cUsage: /shift story <1|2|3>"
+            );
+
+            return true;
+        }
+
+        if (!plugin.getStoryArcManager()
+                .setCurrentArc(
+                        requested
                 )) {
 
-            return handleDebugCommand(
-                    sender,
-                    args
-            );
-        }
-
-        /*
-         * ========================================
-         * ALREADY SHIFTED
-         *
-         * /shift again = unshift
-         * ========================================
-         */
-
-        if (shiftManager.isShifted(
-                player
-        )) {
-
-            shiftManager.unshift(
-                    player
+            sender.sendMessage(
+                    "§cStory arc must be 1, 2, or 3."
             );
 
             return true;
         }
 
-        /*
-         * ========================================
-         * CANNOT SHIFT
-         * ========================================
-         *
-         * Keep your existing ShiftManager responsible
-         * for displaying whatever cooldown/error state
-         * applies.
-         */
-
-        if (!shiftManager.canShift(
-                player
-        )) {
-
-            shiftManager.shift(
-                    player
-            );
-
-            return true;
-        }
-
-        /*
-         * ========================================
-         * NORMAL SHIFT
-         * ========================================
-         *
-         * Lightning animation first,
-         * then ShiftManager.shift(player).
-         */
-
-        activate(
-                player
+        sender.sendMessage(
+                "§aStory arc set to §f"
+                        +
+                        requested
+                        +
+                        "§a."
         );
 
         return true;
@@ -1121,6 +1036,9 @@ public class ShiftCommand
                 "§e/shift debug drifterpin"
         );
 
+        player.sendMessage("§e/shift debug wavestart");
+        player.sendMessage("§e/shift debug crawlerboss");
+        player.sendMessage("§e/shift debug crawlerclear");
         player.sendMessage(
                 "§e/shift debug drifterkill"
         );
@@ -2726,102 +2644,6 @@ public class ShiftCommand
                 ChatColor.YELLOW
                         +
                         "/shift role list"
-        );
-    }
-
-    /*
-     * ========================================
-     * SHIFT ACTIVATION
-     * ========================================
-     */
-
-    private void activate(
-            Player player
-    ) {
-
-        World world =
-                player.getWorld();
-
-        Location center =
-                player.getLocation();
-
-        /*
-         * Inner lightning ring.
-         */
-        for (int i = 0;
-             i < 20;
-             i++) {
-
-            double angle =
-                    Math.toRadians(
-                            i * 18.0
-                    );
-
-            double radius =
-                    2.5;
-
-            double x =
-                    Math.cos(
-                            angle
-                    )
-                            *
-                            radius;
-
-            double z =
-                    Math.sin(
-                            angle
-                    )
-                            *
-                            radius;
-
-            world.strikeLightningEffect(
-                    center.clone()
-                            .add(
-                                    x,
-                                    0,
-                                    z
-                            )
-            );
-        }
-
-        /*
-         * Outer lightning ring.
-         */
-        for (int i = 0;
-             i < 10;
-             i++) {
-
-            double angle =
-                    Math.toRadians(
-                            i * 36.0
-                    );
-
-            double x =
-                    Math.cos(
-                            angle
-                    )
-                            *
-                            20.0;
-
-            double z =
-                    Math.sin(
-                            angle
-                    )
-                            *
-                            20.0;
-
-            world.strikeLightningEffect(
-                    center.clone()
-                            .add(
-                                    x,
-                                    0,
-                                    z
-                            )
-            );
-        }
-
-        shiftManager.shift(
-                player
         );
     }
 }

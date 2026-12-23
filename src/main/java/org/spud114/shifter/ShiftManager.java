@@ -2,6 +2,8 @@ package org.spud114.shifter;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
@@ -94,9 +96,7 @@ public class ShiftManager {
         UUID uuid =
                 player.getUniqueId();
 
-        if (walkers.containsKey(
-                uuid
-        )) {
+        if (isShifted(player)) {
 
             player.sendMessage(
                     "§cYou are already shifted."
@@ -111,6 +111,8 @@ public class ShiftManager {
 
             return;
         }
+
+        playShiftLightning(player);
 
         removeExhaustionBar(
                 uuid
@@ -1108,5 +1110,91 @@ public class ShiftManager {
                 seconds / 60,
                 seconds % 60
         );
+    }
+
+    private void playShiftLightning(
+            Player player
+    ) {
+
+        World world =
+                player.getWorld();
+
+        Location center =
+                player.getLocation();
+
+        /*
+         * Inner lightning ring.
+         */
+        for (int i = 0;
+             i < 20;
+             i++) {
+
+            double angle =
+                    Math.toRadians(
+                            i * 18.0
+                    );
+
+            double radius =
+                    2.5;
+
+            double x =
+                    Math.cos(
+                            angle
+                    )
+                            *
+                            radius;
+
+            double z =
+                    Math.sin(
+                            angle
+                    )
+                            *
+                            radius;
+
+            world.strikeLightningEffect(
+                    center.clone()
+                            .add(
+                                    x,
+                                    0,
+                                    z
+                            )
+            );
+        }
+
+        /*
+         * Outer lightning ring.
+         */
+        for (int i = 0;
+             i < 10;
+             i++) {
+
+            double angle =
+                    Math.toRadians(
+                            i * 36.0
+                    );
+
+            double x =
+                    Math.cos(
+                            angle
+                    )
+                            *
+                            20.0;
+
+            double z =
+                    Math.sin(
+                            angle
+                    )
+                            *
+                            20.0;
+
+            world.strikeLightningEffect(
+                    center.clone()
+                            .add(
+                                    x,
+                                    0,
+                                    z
+                            )
+            );
+        }
     }
 }
