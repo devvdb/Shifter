@@ -314,19 +314,22 @@ public class DrifterManager implements Listener {
     }
 
     public void setStageThreeAnchor(Location location) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (location == null || location.getWorld() == null) return;
         removeTetheredStageThree();
         tetheredStageThree = spawnDrifter(location, DrifterKind.STAGE_THREE);
     }
 
     public void loadStageThreeFromCompassTarget() {
-        removeTaggedEntities();
+        if (!plugin.getStoryArcManager().isArcOne()) return;
+        removeTetheredStageThree();
         Location location = loadCompassTarget(3);
         if (location == null) return;
         tetheredStageThree = spawnDrifter(location, DrifterKind.STAGE_THREE);
     }
 
     public void beginStageThreeFight() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (tetheredStageThree == null) {
             Location location = loadCompassTarget(3);
             if (location == null) return;
@@ -351,6 +354,7 @@ public class DrifterManager implements Listener {
     }
 
     public void spawnStageFourDrifter(Location location) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (location == null || location.getWorld() == null) return;
         if (stageFour != null) removeInstance(stageFour);
         stageFour = spawnDrifter(location, DrifterKind.STAGE_FOUR);
@@ -1987,12 +1991,12 @@ public class DrifterManager implements Listener {
         spawnMagmaBurst(instance, head);
         instance.state = DrifterState.DEAD;
 
-        if (!instance.isDebug()
+        if (plugin.getStoryArcManager().isArcOne() && !instance.isDebug()
                 && instance.kind == DrifterKind.STAGE_THREE) {
             plugin.getCompassManager().issueStoryCompass(4);
         }
 
-        if (!instance.isDebug()
+        if (plugin.getStoryArcManager().isArcOne() && !instance.isDebug()
                 && instance.kind == DrifterKind.STAGE_FOUR
                 && plugin.getStageFourManager() != null) {
             plugin.getStageFourManager().onStageFourDrifterDefeated();
@@ -2023,9 +2027,7 @@ public class DrifterManager implements Listener {
                         .normalize().multiply(1.1);
             }
             magma.setVelocity(velocity);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (magma.isValid()) magma.remove();
-            }, 70L);
+            plugin.getArcTasks().expire(magma, 70L);
         }
     }
 

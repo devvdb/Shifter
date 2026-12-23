@@ -321,7 +321,6 @@ public class CrawlerManager implements Listener {
     private final List<Flyer> flyers = new ArrayList<>();
     private final Set<UUID> encounterPlayers = new HashSet<>();
     private final Set<UUID> elevatorUsed = new HashSet<>();
-    private final Map<UUID, Boolean> elevatorInvulnerable = new HashMap<>();
 
     private Boss boss;
     private boolean waveActive;
@@ -539,21 +538,20 @@ public class CrawlerManager implements Listener {
         Location start = player.getLocation().clone();
         Location end = elevatorDestination(start);
 
-        elevatorInvulnerable.put(id, player.isInvulnerable());
-        player.setInvulnerable(true);
+        plugin.getArcTasks().protect(player);
         player.setFallDistance(0);
 
         player.sendTitle("§8§lDESCENT", "§7Something below is moving...", 5, 40, 10);
         player.playSound(player.getLocation(), Sound.BLOCK_PISTON_EXTEND, 1.2f, .55f);
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
             int step;
             static final int DURATION = 72;
 
             @Override
             public void run() {
                 if (!player.isOnline()) {
-                    elevatorInvulnerable.remove(id);
+                    plugin.getArcTasks().release(player);
                     cancel();
                     return;
                 }
@@ -597,11 +595,10 @@ public class CrawlerManager implements Listener {
                 cancel();
                 player.teleport(end);
                 player.setFallDistance(0);
-                player.setInvulnerable(elevatorInvulnerable.getOrDefault(id, false));
-                elevatorInvulnerable.remove(id);
+                plugin.getArcTasks().release(player);
                 player.playSound(player.getLocation(), Sound.BLOCK_PISTON_CONTRACT, 1.1f, .65f);
             }
-        }.runTaskTimer(plugin, 1L, 1L);
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     private Location elevatorDestination(Location start) {
@@ -1266,11 +1263,11 @@ public class CrawlerManager implements Listener {
                     chamber.clone().add(Math.cos(angle) * 4.0, 0, Math.sin(angle) * 4.0)
             );
 
-            player.setInvulnerable(true);
+            plugin.getArcTasks().protect(player);
             player.sendTitle("§4§lTHE NEST OPENS", "§7The floor gives way beneath you.", 6, 45, 10);
         }
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
             int step;
             static final int DURATION = 70;
 
@@ -1319,14 +1316,14 @@ public class CrawlerManager implements Listener {
                     if (!player.isOnline()) continue;
                     Location end = ends.get(player.getUniqueId());
                     if (end != null) player.teleport(end);
-                    player.setInvulnerable(false);
+                    plugin.getArcTasks().release(player);
                     player.setFallDistance(0);
                 }
 
                 transitioning = false;
                 spawnBoss(chamber);
             }
-        }.runTaskTimer(plugin, 1L, 1L);
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     /* =========================================================
@@ -1729,8 +1726,10 @@ public class CrawlerManager implements Listener {
          * -> Nether Boss 2 -> Compass 6 / final Matrix message.
          */
 
-        plugin.getConfig().set(COMPLETED, true);
-        plugin.saveConfig();
+        if (plugin.getStoryArcManager().isArcOne()) {
+            plugin.getConfig().set(COMPLETED, true);
+            plugin.saveConfig();
+        }
 
         Boss dead = boss;
         boss = null;
@@ -3149,12 +3148,7 @@ public class CrawlerManager implements Listener {
                 }
         );
 
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        this::resetRuntime,
-                        20L
-                );
+        plugin.getArcTasks().track(Bukkit.getScheduler().runTaskLater(plugin, this::resetRuntime, 20L));
     }
 
     private void rollReplayRewards(
@@ -3283,6 +3277,7 @@ public class CrawlerManager implements Listener {
        ========================================================= */
 
     public void loadConfiguredVisuals() {
+        if (waveActive || transitioning || boss != null || !spawners.isEmpty()) return;
         removeTaggedEntities();
 
         if (plugin.getStoryArcManager().isPostArcOne()) {
@@ -3307,7 +3302,23 @@ public class CrawlerManager implements Listener {
         ensureSpawnerVisuals();
     }
 
+    private void clearLatchEffect(Player host, PotionEffectType type, int amplifier) {
+        PotionEffect effect = host.getPotionEffect(type);
+        if (effect != null && effect.getAmplifier() == amplifier && effect.getDuration() <= 30
+                && !effect.isInfinite() && !effect.hasParticles() && effect.hasIcon()) {
+            host.removePotionEffect(type);
+        }
+    }
+
     public void resetRuntime() {
+        for (Crawler crawler : crawlers) {
+            if (crawler.latched == null) continue;
+            Player host = Bukkit.getPlayer(crawler.latched);
+            if (host != null) {
+                clearLatchEffect(host, PotionEffectType.WITHER, 0);
+                clearLatchEffect(host, PotionEffectType.SLOWNESS, 3);
+            }
+        }
         waveActive = false;
         transitioning = false;
         tick = 0;
@@ -3316,7 +3327,6 @@ public class CrawlerManager implements Listener {
         encounterPlayers.clear();
         elevatorUsed.clear();
         firstWallClicks.clear();
-        elevatorInvulnerable.clear();
 
         removeNormalCrawlers();
         removeFlyers();

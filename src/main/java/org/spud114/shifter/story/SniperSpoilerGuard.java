@@ -41,15 +41,7 @@ public class SniperSpoilerGuard
             PlayerJoinEvent event
     ) {
 
-        plugin.getServer()
-                .getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> scrubPlayer(
-                                event.getPlayer()
-                        ),
-                        5L
-                );
+        plugin.getArcTasks().later(() -> scrubPlayer(event.getPlayer()), 5L);
     }
 
     @EventHandler
@@ -57,14 +49,7 @@ public class SniperSpoilerGuard
             PlayerItemHeldEvent event
     ) {
 
-        plugin.getServer()
-                .getScheduler()
-                .runTask(
-                        plugin,
-                        () -> scrubPlayer(
-                                event.getPlayer()
-                        )
-                );
+        plugin.getArcTasks().next(() -> scrubPlayer(event.getPlayer()));
     }
 
     @EventHandler
@@ -78,14 +63,7 @@ public class SniperSpoilerGuard
             return;
         }
 
-        plugin.getServer()
-                .getScheduler()
-                .runTask(
-                        plugin,
-                        () -> scrubPlayer(
-                                player
-                        )
-                );
+        plugin.getArcTasks().next(() -> scrubPlayer(player));
     }
 
     public void tick() {

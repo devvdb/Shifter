@@ -776,27 +776,9 @@ public class StoryIntroManager
                         playerId
                 );
 
-                Bukkit.getScheduler()
-                        .runTaskLater(
-                                plugin,
-                                () -> {
-
-                                    if (!player.isOnline()) {
-                                        return;
-                                    }
-
-                                    if (hasSeenIntro(
-                                            player
-                                    )) {
-                                        return;
-                                    }
-
-                                    startIntro(
-                                            player
-                                    );
-                                },
-                                POST_PACK_LOAD_DELAY_TICKS
-                        );
+                plugin.getArcTasks().later(() -> {
+                    if (player.isOnline() && !hasSeenIntro(player)) startIntro(player);
+                }, POST_PACK_LOAD_DELAY_TICKS);
             }
 
             return;
@@ -850,6 +832,7 @@ public class StoryIntroManager
     public void startIntro(
             Player player
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (player == null
                 ||
@@ -1480,6 +1463,7 @@ public class StoryIntroManager
      * guaranteeing the first caption appears together.
      */
     public boolean releaseHeldIntro() {
+        if (!plugin.getStoryArcManager().isArcOne()) return false;
 
         if (!introHeld) {
 
@@ -1593,20 +1577,9 @@ public class StoryIntroManager
         for (Player player :
                 Bukkit.getOnlinePlayers()) {
 
-            Bukkit.getScheduler()
-                    .runTaskLater(
-                            plugin,
-                            () -> {
-
-                                if (player.isOnline()) {
-
-                                    startIntro(
-                                            player
-                                    );
-                                }
-                            },
-                            2L
-                    );
+            plugin.getArcTasks().later(() -> {
+                if (player.isOnline()) startIntro(player);
+            }, 2L);
         }
     }
 
@@ -1634,6 +1607,12 @@ public class StoryIntroManager
                 session
         );
 
+        if (!plugin.getStoryArcManager().isArcOne()) {
+            player.teleport(session.originalLocation);
+            player.resetTitle();
+            return;
+        }
+
         /*
          * If resetstory interrupts an existing intro,
          * return the player to their Story Spawn before the
@@ -1659,6 +1638,7 @@ public class StoryIntroManager
     }
 
     public void shutdown() {
+        introHeld = false;
 
         for (UUID playerId :
                 new ArrayList<>(

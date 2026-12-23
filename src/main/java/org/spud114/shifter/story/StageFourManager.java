@@ -232,6 +232,7 @@ public class StageFourManager implements Listener {
             ShrineManager.ShrineInstance shrine,
             Player attacker
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return false;
         if (shrine == null
                 || shrine.getStage() != 4) {
             return false;
@@ -312,6 +313,7 @@ public class StageFourManager implements Listener {
 
         for (int i = 0; i < players.size(); i++) {
             Player player = players.get(i);
+            plugin.getArcTasks().beginTravel(player);
             starts.put(
                     player.getUniqueId(),
                     player.getLocation().clone()
@@ -347,7 +349,7 @@ public class StageFourManager implements Listener {
             );
         }
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
             private int tick;
             private static final int DURATION = 60;
 
@@ -406,6 +408,7 @@ public class StageFourManager implements Listener {
                 cancel();
 
                 for (Player player : players) {
+                    plugin.getArcTasks().release(player);
                     if (!player.isOnline()) {
                         continue;
                     }
@@ -428,7 +431,7 @@ public class StageFourManager implements Listener {
                                 destination.clone().add(0, 4, 0)
                         );
             }
-        }.runTaskTimer(plugin, 1L, 1L);
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     /*
@@ -461,6 +464,7 @@ public class StageFourManager implements Listener {
     public void onStageFourShrineDestroyed(
             Location center
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         triggered = false;
 
@@ -500,6 +504,7 @@ public class StageFourManager implements Listener {
     }
 
     public void onStageFourDrifterDefeated() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         drifterDefeated = true;
 
         if (plugin.getRewardManager() != null) {

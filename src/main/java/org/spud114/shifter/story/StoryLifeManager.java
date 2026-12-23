@@ -79,6 +79,11 @@ public class StoryLifeManager implements Listener {
      * ========================================
      */
 
+    public void clearRuntime() {
+        recentDamage.clear();
+        pendingRespawnLives.clear();
+    }
+
     public void markShifterDamage(
             Player player
     ) {
@@ -103,6 +108,7 @@ public class StoryLifeManager implements Listener {
             Player player,
             StoryDamageSource source
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (player == null
                 ||
@@ -130,6 +136,7 @@ public class StoryLifeManager implements Listener {
     public void onPlayerDeath(
             PlayerDeathEvent event
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         Player player =
                 event.getEntity();
@@ -235,6 +242,7 @@ public class StoryLifeManager implements Listener {
     public void onPlayerRespawn(
             PlayerRespawnEvent event
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         Player player =
                 event.getPlayer();
@@ -255,16 +263,7 @@ public class StoryLifeManager implements Listener {
          * Wait a few ticks so the player is fully back
          * in the world before sounds/title fire.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () ->
-                                showLifeLossEffect(
-                                        player,
-                                        lives
-                                ),
-                        5L
-                );
+        plugin.getArcTasks().later(() -> showLifeLossEffect(player, lives), 5L);
     }
 
     private void showLifeLossEffect(
@@ -360,6 +359,7 @@ public class StoryLifeManager implements Listener {
     private void handleElimination(
             Player player
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         UUID playerId =
                 player.getUniqueId();
@@ -372,38 +372,15 @@ public class StoryLifeManager implements Listener {
          * Wait until the death processing completes,
          * then ban/kick on the main server thread.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> {
-
-                            Bukkit.getBanList(
-                                            BanList.Type.NAME
-                                    )
-                                    .addBan(
-                                            player.getName(),
-                                            "You lost all 5 lives to the Shifter/Herobrine.",
-                                            null,
-                                            "Shifter"
-                                    );
-
-                            if (player.isOnline()) {
-
-                                player.kickPlayer(
-                                        ChatColor.DARK_RED.toString()
-                                                +
-                                                ChatColor.BOLD
-                                                +
-                                                "YOU HAVE LOST ALL 5 LIVES\n"
-                                                +
-                                                ChatColor.RED
-                                                +
-                                                "You have been eliminated."
-                                );
-                            }
-                        },
-                        1L
-                );
+        plugin.getArcTasks().later(() -> {
+            if (!plugin.getStoryArcManager().isArcOne()) return;
+            Bukkit.getBanList(BanList.Type.NAME).addBan(player.getName(),
+                    "You lost all 5 lives to the Shifter/Herobrine.", null, "Shifter");
+            if (player.isOnline()) {
+                player.kickPlayer(ChatColor.DARK_RED.toString() + ChatColor.BOLD
+                        + "YOU HAVE LOST ALL 5 LIVES\n" + ChatColor.RED + "You have been eliminated.");
+            }
+        }, 1L);
     }
 
     /*
@@ -429,6 +406,7 @@ public class StoryLifeManager implements Listener {
                 LIFE_CONFIG_PATH
                         +
                         playerId;
+        if (!plugin.getStoryArcManager().isArcOne()) return plugin.getConfig().getInt(path, MAX_LIVES);
 
         if (!plugin.getConfig()
                 .contains(

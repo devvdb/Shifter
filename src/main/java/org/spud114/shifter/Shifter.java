@@ -1,5 +1,7 @@
 package org.spud114.shifter;
 
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spud114.shifter.listener.ShiftDisconnectListener;
 import org.spud114.shifter.listener.TeleportationMatrixListener;
@@ -31,8 +33,13 @@ import org.spud114.shifter.story.RelicLifecycleManager;
 import org.spud114.shifter.story.StoryArcManager;
 import org.spud114.shifter.walker.WalkerRideManager;
 
+import java.util.List;
+
 public final class Shifter
         extends JavaPlugin {
+
+    private ArcTasks arcTasks;
+    private List<Listener> arcOneListeners = List.of();
 
     private ShiftManager shiftManager;
 
@@ -82,6 +89,7 @@ public final class Shifter
 
     @Override
     public void onEnable() {
+        arcTasks = new ArcTasks(this);
 
         getLogger().info(
                 "Shifter has been enabled!"
@@ -156,23 +164,10 @@ public final class Shifter
                         this
                 );
 
-        /*
-         * This MUST run before we load/spawn the configured
-         * Stage-3 Drifter.
-         *
-         * It removes frozen Drifter displays/hitboxes left
-         * behind by older plugin builds.
-         */
-        int purgedDrifterEntities =
-                drifterManager.purgeStaleEntities();
-
-        getLogger().info(
-                "Purged "
-                        +
-                        purgedDrifterEntities
-                        +
-                        " stale Drifter entities."
-        );
+        if (storyArcManager.isArcOne()) {
+            int purged = drifterManager.purgeStaleEntities();
+            getLogger().info("Purged " + purged + " stale Drifter entities.");
+        }
 
         stageFourManager =
                 new StageFourManager(
@@ -298,305 +293,91 @@ public final class Shifter
          * ========================================
          */
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        storyLifeManager,
-                        this
-                );
+        arcOneListeners = List.of(storyLifeManager, storyIntroManager, matrixManager,
+                new TeleportationMatrixListener(matrixManager), compassManager, finaleManager,
+                shrineManager, new ShrineHitListener(this), stageFourManager, crawlerPuzzleManager,
+                rallyManager, sniperSpoilerGuard);
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        storyIntroManager,
-                        this
-                );
+        register(List.of(arcTasks, new UnshiftListener(shiftManager), new ShiftDisconnectListener(shiftManager),
+                new WalkerInputListener(shiftManager), relicLifecycleManager, walkerRideManager,
+                relicWeaponManager, sniperWeaponManager, drifterManager, rewardManager, crawlerManager,
+                lavaCrawlerBossManager, netherBossGatewayManager, netherTitanBossManager,
+                new WalkerHitListener()));
+        DuneDimensionManager.initialize(this);
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new UnshiftListener(
-                                shiftManager
-                        ),
-                        this
-                );
+        getServer().getScheduler().runTaskTimer(this, this::tick, 1L, 1L);
+        startArc();
+    }
 
-        /*
-         * TeleportationMatrixManager itself contains the
-         * Matrix-destination setter PlayerInteractEvent.
-         */
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        matrixManager,
-                        this
-                );
+    private void register(List<Listener> listeners) {
+        for (Listener listener : listeners) {
+            getServer().getPluginManager().registerEvents(listener, this);
+        }
+    }
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new ShiftDisconnectListener(
-                                shiftManager
-                        ),
-                        this
-                );
+    private void tick() {
+        shiftManager.tick();
+        if (storyArcManager.isArcOne()) {
+            finaleManager.tick();
+            shrineManager.tick();
+            compassManager.tick();
+        }
+        walkerRideManager.tick();
+        drifterManager.tick();
+        crawlerManager.tick();
+        if (storyArcManager.isArcOne()) crawlerPuzzleManager.tick();
+        lavaCrawlerBossManager.tick();
+        netherTitanBossManager.tick();
+        if (storyArcManager.isArcOne()) {
+            rallyManager.tick();
+            sniperSpoilerGuard.tick();
+            storyIntroManager.tick();
+            matrixManager.tickCountdown();
+        }
+    }
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new WalkerInputListener(
-                                shiftManager
-                        ),
-                        this
-                );
+    private void startArc() {
+        if (storyArcManager.isArcOne()) {
+            register(arcOneListeners);
+            shrineManager.loadConfiguredShrines();
+            arcTasks.later(drifterManager::loadStageThreeFromCompassTarget, 20L);
+        }
+        arcTasks.track(getServer().getScheduler().runTaskLater(
+                this, crawlerManager::loadConfiguredVisuals, 25L));
+    }
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new TeleportationMatrixListener(
-                                matrixManager
-                        ),
-                        this
-                );
+    // Called synchronously after the persisted arc crosses the Arc 1 boundary.
+    public void onArcBoundary() {
+        arcOneListeners.forEach(HandlerList::unregisterAll);
+        arcTasks.stop();
+        storyLifeManager.clearRuntime();
+        if (!storyArcManager.isArcOne()) {
+            storyIntroManager.shutdown();
+            finaleManager.shutdown();
+            compassManager.stopGlow();
+            shrineManager.shutdown();
+            stageFourManager.resetRuntime();
+            drifterManager.removeTetheredStageThree();
+            netherBossGatewayManager.stopTransitions();
+        }
+        drifterManager.removeAllDebugDrifters();
+        shiftManager.endIncompatibleWalkers();
+        crawlerManager.resetRuntime();
+        lavaCrawlerBossManager.shutdown();
+        netherTitanBossManager.shutdown();
+        startArc();
+    }
 
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        compassManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        finaleManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        shrineManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        relicLifecycleManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        walkerRideManager,
-                        this
-                );
-
-        DuneDimensionManager.initialize(
-                this
-        );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        relicWeaponManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new ShrineHitListener(
-                                this
-                        ),
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        sniperWeaponManager,
-                        this
-                );
-
-        /*
-         * Required for:
-         *
-         * - bow/crossbow tagging
-         * - Drifter segment hits
-         * - Technician Magnet
-         */
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        drifterManager,
-                        this
-                );
-
-        /*
-         * Required for /shift item setshrine stick usage
-         * and the Stage-4 lift sequence.
-         */
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        stageFourManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        rewardManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        crawlerManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        crawlerPuzzleManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        lavaCrawlerBossManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        netherBossGatewayManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        netherTitanBossManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        rallyManager,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        sniperSpoilerGuard,
-                        this
-                );
-
-        getServer()
-                .getPluginManager()
-                .registerEvents(
-                        new WalkerHitListener(),
-                        this
-                );
-
-        /*
-         * ========================================
-         * MAIN TICK
-         * ========================================
-         */
-
-        getServer()
-                .getScheduler()
-                .runTaskTimer(
-                        this,
-                        () -> {
-
-                            shiftManager.tick();
-
-                            finaleManager.tick();
-
-                            shrineManager.tick();
-
-                            compassManager.tick();
-
-                            walkerRideManager.tick();
-
-                            drifterManager.tick();
-
-                            crawlerManager.tick();
-
-                            crawlerPuzzleManager.tick();
-
-                            lavaCrawlerBossManager.tick();
-
-                            netherTitanBossManager.tick();
-
-                            rallyManager.tick();
-
-                            sniperSpoilerGuard.tick();
-
-                            storyIntroManager.tick();
-
-                            /*
-                             * Keep the Matrix Bearer's real-time countdown
-                             * actionbar updated.
-                             */
-                            matrixManager.tickCountdown();
-                        },
-                        1L,
-                        1L
-                );
-
-        /*
-         * ========================================
-         * PERSISTED STORY OBJECTS
-         * ========================================
-         *
-         * Shrines are persisted story locations and are
-         * reconstructed first.
-         */
-
-        shrineManager.loadConfiguredShrines();
-
-        /*
-         * Drifter is a runtime entity, not a persisted
-         * BlockDisplay object.
-         *
-         * After stale-entity purge and shrine restoration,
-         * reconstruct one fresh idle Stage-3 Drifter from
-         * the saved Compass-3 location.
-         */
-        getServer()
-                .getScheduler()
-                .runTaskLater(
-                        this,
-                        drifterManager::loadStageThreeFromCompassTarget,
-                        20L
-                );
-
-        getServer()
-                .getScheduler()
-                .runTaskLater(
-                        this,
-                        crawlerManager::loadConfiguredVisuals,
-                        25L
-                );
+    public ArcTasks getArcTasks() {
+        return arcTasks;
     }
 
     @Override
     public void onDisable() {
+        if (arcTasks != null) arcTasks.stop();
+        if (compassManager != null && storyArcManager.isArcOne()) compassManager.stopGlow();
 
-        if (storyIntroManager != null) {
+        if (storyIntroManager != null && storyArcManager.isArcOne()) {
 
             storyIntroManager.shutdown();
         }
@@ -641,7 +422,7 @@ public final class Shifter
             shiftManager.shutdown();
         }
 
-        if (shrineManager != null) {
+        if (shrineManager != null && storyArcManager.isArcOne()) {
 
             shrineManager.shutdown();
         }

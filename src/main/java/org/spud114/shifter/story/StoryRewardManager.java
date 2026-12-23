@@ -49,6 +49,7 @@ public class StoryRewardManager implements Listener {
     }
 
     public void rewardAfterStageThreeDrifter() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (plugin.getConfig().getBoolean(CONFIG_STAGE3_REWARDED, false)) {
             return;
         }
@@ -79,6 +80,7 @@ public class StoryRewardManager implements Listener {
     }
 
     public void rewardAfterStageFourDrifter() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (plugin.getConfig().getBoolean(CONFIG_STAGE4_REWARDED, false)) {
             return;
         }

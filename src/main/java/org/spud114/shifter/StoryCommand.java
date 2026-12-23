@@ -11,6 +11,10 @@ record StoryCommand(Shifter plugin, ShifterStoryManager storyManager) {
     boolean execute(CommandSender sender, String[] args) {
         if (args.length > 1 && sender instanceof Player player) {
             String debugAction = args[1].toLowerCase(Locale.ROOT);
+            if (debugAction.startsWith("reset") && !plugin.getStoryArcManager().isArcOne()) {
+                player.sendMessage("§cStory resets are only available in Arc 1.");
+                return true;
+            }
             if (debugAction.equals("resetmatrix")) {
                 plugin.getMatrixManager().resetMatrixStoryState();
                 player.sendMessage("§6DEBUG: §fMatrix story state reset.");

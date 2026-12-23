@@ -850,6 +850,7 @@ public class ShrineManager
      */
 
     public void loadConfiguredShrines() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         removeTaggedShrines();
 
@@ -880,13 +881,6 @@ public class ShrineManager
             }
         }
 
-        for (Player player :
-                Bukkit.getOnlinePlayers()) {
-
-            applyPermanentHeartLoss(
-                    player
-            );
-        }
     }
 
     /*
@@ -899,6 +893,7 @@ public class ShrineManager
             int stage,
             Location location
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (stage < 1
                 ||
@@ -1034,17 +1029,7 @@ public class ShrineManager
          *
          * Wait one server tick.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () ->
-                                finishShrineSpawn(
-                                        stage,
-                                        center.clone(),
-                                        announce
-                                ),
-                        1L
-                );
+        plugin.getArcTasks().later(() -> finishShrineSpawn(stage, center.clone(), announce), 1L);
     }
 
     private void finishShrineSpawn(
@@ -1513,14 +1498,7 @@ public class ShrineManager
             final int shrineStage =
                     stage;
 
-            Bukkit.getScheduler()
-                    .runTaskLater(
-                            plugin,
-                            () -> ensureShrinePresent(
-                                    shrineStage
-                            ),
-                            2L
-                    );
+            plugin.getArcTasks().later(() -> ensureShrinePresent(shrineStage), 2L);
         }
     }
 
@@ -1734,6 +1712,7 @@ public class ShrineManager
             Player attacker,
             double damage
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (shrine == null
                 ||
@@ -2221,18 +2200,7 @@ public class ShrineManager
                         velocity
                 );
 
-                Bukkit.getScheduler()
-                        .runTaskLater(
-                                plugin,
-                                () -> {
-
-                                    if (debris.isValid()) {
-
-                                        debris.remove();
-                                    }
-                                },
-                                SHRINE_EXPLOSION_BLOCK_LIFETIME
-                        );
+                plugin.getArcTasks().expire(debris, SHRINE_EXPLOSION_BLOCK_LIFETIME);
 
                 spawned++;
             }
@@ -2590,17 +2558,7 @@ public class ShrineManager
         /*
          * Wait 5 ticks before next batch.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () ->
-                                spawnEncounterBatch(
-                                        encounter,
-                                        queue,
-                                        endIndex
-                                ),
-                        5L
-                );
+        plugin.getArcTasks().later(() -> spawnEncounterBatch(encounter, queue, endIndex), 5L);
     }
 
     private void configureEncounterMob(
@@ -3443,9 +3401,12 @@ public class ShrineManager
                             loss
                     );
 
-            applyPermanentHeartLoss(
-                    player
-            );
+            AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
+            if (health != null) {
+                double reduced = Math.max(MINIMUM_HEALTH, health.getBaseValue() - HEALTH_PER_HEART);
+                health.setBaseValue(reduced);
+                if (player.getHealth() > health.getValue()) player.setHealth(health.getValue());
+            }
 
             player.sendMessage(
                     ChatColor.DARK_RED
@@ -3475,14 +3436,7 @@ public class ShrineManager
             PlayerJoinEvent event
     ) {
 
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () ->
-                                applyPermanentHeartLoss(
-                                        event.getPlayer()
-                                )
-                );
+        plugin.getArcTasks().next(() -> applyPermanentHeartLoss(event.getPlayer()));
     }
 
     private void applyPermanentHeartLoss(
@@ -3503,7 +3457,8 @@ public class ShrineManager
                         Attribute.MAX_HEALTH
                 );
 
-        if (attribute == null) {
+        if (attribute == null || lostHearts == 0 || attribute.getBaseValue() != 20.0
+                || plugin.getConfig().getInt("story.bonus-hearts." + player.getUniqueId()) > 0) {
             return;
         }
 

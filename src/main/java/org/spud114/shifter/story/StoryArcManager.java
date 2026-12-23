@@ -117,6 +117,7 @@ public final class StoryArcManager {
             return false;
         }
 
+        boolean wasArcOne = isArcOne();
         plugin.getConfig()
                 .set(
                         ARC_PATH,
@@ -124,6 +125,10 @@ public final class StoryArcManager {
                 );
 
         plugin.saveConfig();
+
+        if (wasArcOne != isArcOne()) {
+            plugin.onArcBoundary();
+        }
 
         for (Player player :
                 Bukkit.getOnlinePlayers()) {

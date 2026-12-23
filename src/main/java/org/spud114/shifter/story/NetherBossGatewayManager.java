@@ -529,6 +529,7 @@ public class NetherBossGatewayManager
     public void beginGatewayStage(
             Collection<UUID> playerIds
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         participants.clear();
 
@@ -775,6 +776,7 @@ public class NetherBossGatewayManager
     public void onMove(
             PlayerMoveEvent event
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (!gateActive
                 ||
@@ -870,6 +872,7 @@ public class NetherBossGatewayManager
     public void onKeyDropped(
             PlayerDropItemEvent event
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (!gateActive
                 ||
@@ -903,7 +906,7 @@ public class NetherBossGatewayManager
          * If the player misses, the Key simply remains as a normal dropped item
          * and can be picked up and thrown again.
          */
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
 
             private int ticks;
 
@@ -946,11 +949,7 @@ public class NetherBossGatewayManager
                     cancel();
                 }
             }
-        }.runTaskTimer(
-                plugin,
-                1L,
-                1L
-        );
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     private void openTunnelGate(
@@ -1347,9 +1346,7 @@ public class NetherBossGatewayManager
                     end
             );
 
-            player.setInvulnerable(
-                    true
-            );
+            plugin.getArcTasks().protect(player);
 
             player.sendTitle(
                     "§8§lDESCENT",
@@ -1360,7 +1357,7 @@ public class NetherBossGatewayManager
             );
         }
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
 
             private int tick;
 
@@ -1505,9 +1502,7 @@ public class NetherBossGatewayManager
                             0
                     );
 
-                    player.setInvulnerable(
-                            false
-                    );
+                    plugin.getArcTasks().release(player);
                 }
 
                 plugin.getNetherTitanBossManager()
@@ -1516,11 +1511,7 @@ public class NetherBossGatewayManager
                                 participants
                         );
             }
-        }.runTaskTimer(
-                plugin,
-                1L,
-                1L
-        );
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     /*
@@ -1546,6 +1537,7 @@ public class NetherBossGatewayManager
     }
 
     public void completeSecondBoss() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         gateActive =
                 false;
@@ -1934,9 +1926,7 @@ public class NetherBossGatewayManager
                     end
             );
 
-            player.setInvulnerable(
-                    true
-            );
+            plugin.getArcTasks().protect(player);
 
             player.sendTitle(
                     title,
@@ -1947,7 +1937,7 @@ public class NetherBossGatewayManager
             );
         }
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
 
             private int tick;
 
@@ -2064,9 +2054,7 @@ public class NetherBossGatewayManager
                             0
                     );
 
-                    player.setInvulnerable(
-                            false
-                    );
+                    plugin.getArcTasks().release(player);
                 }
 
                 if (whenDone != null) {
@@ -2074,11 +2062,7 @@ public class NetherBossGatewayManager
                     whenDone.run();
                 }
             }
-        }.runTaskTimer(
-                plugin,
-                1L,
-                1L
-        );
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     private List<Player> onlineParticipants() {
@@ -2244,6 +2228,12 @@ public class NetherBossGatewayManager
                 )
                         *
                         t;
+    }
+
+    public void stopTransitions() {
+        stagingTeleportTriggered = false;
+        bossDropTriggered = false;
+        firstWallClicks.clear();
     }
 
     public void resetStoryState() {

@@ -374,6 +374,7 @@ public class CrawlerPuzzleManager
     public void beginPuzzle(
             Collection<UUID> playerIds
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         participants.clear();
 
@@ -506,6 +507,7 @@ public class CrawlerPuzzleManager
      */
 
     public void tick() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (!active) {
             return;
@@ -637,94 +639,26 @@ public class CrawlerPuzzleManager
     public void onChat(
             AsyncPlayerChatEvent event
     ) {
+        String digits = event.getMessage().replaceAll("[^0-9]", "");
+        if (digits.length() != 4) return;
+        Player player = event.getPlayer();
+        // Chat can be asynchronous. Read puzzle state and mutate the world only on the server thread.
+        plugin.getArcTasks().next(() -> checkAnswer(player, digits));
+    }
 
-        if (!active
-                ||
-                acceptedNumbers.size()
-                        !=
-                        4
-                ||
-                plugin.getConfig()
-                        .getBoolean(
-                                CONFIG_SOLVED,
-                                false
-                        )) {
-
+    private void checkAnswer(Player player, String digits) {
+        if (!active || acceptedNumbers.size() != 4 || plugin.getConfig().getBoolean(CONFIG_SOLVED, false)) return;
+        StringBuilder expected = new StringBuilder();
+        for (Integer number : acceptedNumbers) expected.append(number);
+        if (!digits.contentEquals(expected)) {
+            broadcast("§4Incorrect sequence.");
+            player.playSound(player.getLocation(), Sound.BLOCK_VAULT_REJECT_REWARDED_PLAYER, 1.0f, 0.8f);
             return;
         }
-
-        String normalized =
-                event.getMessage()
-                        .replaceAll(
-                                "[^0-9]",
-                                ""
-                        );
-
-        if (normalized.length()
-                !=
-                4) {
-
-            return;
-        }
-
-        StringBuilder expected =
-                new StringBuilder();
-
-        for (Integer number :
-                acceptedNumbers) {
-
-            expected.append(
-                    number
-            );
-        }
-
-        if (!normalized.equals(
-                expected.toString()
-        )) {
-
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
-                            () -> {
-
-                                broadcast(
-                                        "§4Incorrect sequence."
-                                );
-
-                                event.getPlayer()
-                                        .playSound(
-                                                event.getPlayer()
-                                                        .getLocation(),
-                                                Sound.BLOCK_VAULT_REJECT_REWARDED_PLAYER,
-                                                1.0f,
-                                                0.8f
-                                        );
-                            }
-                    );
-
-            return;
-        }
-
-        plugin.getConfig()
-                .set(
-                        CONFIG_SOLVED,
-                        true
-                );
-
+        plugin.getConfig().set(CONFIG_SOLVED, true);
         plugin.saveConfig();
-
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-
-                            broadcast(
-                                    "§a§lTHE SEQUENCE IS ACCEPTED."
-                            );
-
-                            destroyThreeLayersBehindCodeWall();
-                        }
-                );
+        broadcast("§a§lTHE SEQUENCE IS ACCEPTED.");
+        destroyThreeLayersBehindCodeWall();
     }
 
     /*

@@ -215,6 +215,7 @@ public class FinaleManager implements Listener {
             Player player,
             float originalWalkSpeed
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (player == null) {
             return;
@@ -1944,21 +1945,9 @@ public class FinaleManager implements Listener {
                             *
                             4L;
 
-            Bukkit.getScheduler()
-                    .runTaskLater(
-                            plugin,
-                            () -> {
-
-                                if (player.isOnline()) {
-
-                                    player.getWorld()
-                                            .strikeLightningEffect(
-                                                    player.getLocation()
-                                            );
-                                }
-                            },
-                            delay
-                    );
+            plugin.getArcTasks().later(() -> {
+                if (player.isOnline()) player.getWorld().strikeLightningEffect(player.getLocation());
+            }, delay);
         }
     }
 
@@ -2953,18 +2942,7 @@ public class FinaleManager implements Listener {
                         outward
                 );
 
-                Bukkit.getScheduler()
-                        .runTaskLater(
-                                plugin,
-                                () -> {
-
-                                    if (debris.isValid()) {
-
-                                        debris.remove();
-                                    }
-                                },
-                                40L
-                        );
+                plugin.getArcTasks().expire(debris, 40L);
 
                 spawned++;
             }

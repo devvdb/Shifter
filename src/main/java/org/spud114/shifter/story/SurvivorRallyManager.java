@@ -141,41 +141,14 @@ public class SurvivorRallyManager
             return;
         }
 
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> {
-
-                            if (!player.isOnline()) {
-                                return;
-                            }
-
-                            if (plugin.getStoryIntroManager()
-                                    .isInIntro(
-                                            player
-                                    )) {
-
-                                return;
-                            }
-
-                            Location rally =
-                                    getRallyLocation(
-                                            player
-                                    );
-
-                            if (rally != null) {
-
-                                player.teleport(
-                                        rally
-                                );
-
-                                player.setFallDistance(
-                                        0
-                                );
-                            }
-                        },
-                        10L
-                );
+        plugin.getArcTasks().later(() -> {
+            if (!player.isOnline() || plugin.getStoryIntroManager().isInIntro(player)) return;
+            Location rally = getRallyLocation(player);
+            if (rally != null) {
+                player.teleport(rally);
+                player.setFallDistance(0);
+            }
+        }, 10L);
     }
 
     /*

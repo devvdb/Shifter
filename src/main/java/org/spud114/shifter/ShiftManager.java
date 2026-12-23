@@ -144,7 +144,7 @@ public class ShiftManager {
          * ========================================
          */
 
-        if (plugin.getStoryManager() != null
+        if (plugin.getStoryArcManager().isArcOne() && plugin.getStoryManager() != null
                 &&
                 plugin.getStoryManager()
                         .isStoryMaster(
@@ -786,6 +786,11 @@ public class ShiftManager {
             return;
         }
 
+        if (!plugin.getStoryArcManager().isArcOne()) {
+            removeWithoutFinale(walker);
+            return;
+        }
+
         float originalWalkSpeed =
                 walker.getOriginalWalkSpeed();
 
@@ -1037,6 +1042,29 @@ public class ShiftManager {
         removeExhaustionBar(
                 uuid
         );
+    }
+
+    // A Walker's scale and combat mode are immutable for its lifetime.
+    public void endIncompatibleWalkers() {
+        for (Walker walker : walkers.values().toArray(new Walker[0])) {
+            if (walker.isUtilityMode() == plugin.getStoryArcManager().isPostArcOne()) continue;
+            walkers.remove(walker.getPlayer().getUniqueId());
+            removeWithoutFinale(walker);
+        }
+    }
+
+    private void removeWithoutFinale(Walker walker) {
+        Player player = walker.getPlayer();
+        UUID id = player.getUniqueId();
+        remainingShiftTicks.remove(id);
+        removeEnergyBar(id);
+        Location ground = walker.getSafeGroundLocation();
+        walker.remove();
+        player.removePotionEffect(PotionEffectType.INVISIBILITY);
+        if (player.isOnline() && ground != null) {
+            player.teleport(ground);
+            player.setFallDistance(0);
+        }
     }
 
     public void shutdown() {

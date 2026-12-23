@@ -16,12 +16,17 @@ record DebugCommand(ShiftManager shiftManager) {
             player.sendMessage("§cNo active Walker found.");
             return true;
         }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (walker.isUtilityMode() && !action.equals("status") && !action.equals("hitboxes")) {
+            player.sendMessage("§cCombat controls are unavailable in Walker utility mode.");
+            return true;
+        }
         WalkerCombat combat = walker.getCombat();
         if (combat == null) {
             player.sendMessage("§cNo WalkerCombat found.");
             return true;
         }
-        switch (args[1].toLowerCase(Locale.ROOT)) {
+        switch (action) {
             case "status" -> {
                 for (String line : combat.getDebugStatus()) {
                     player.sendMessage(line);

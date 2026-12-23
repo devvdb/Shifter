@@ -6,7 +6,15 @@ import java.util.Locale;
 
 record BossCommand(Shifter plugin) {
     boolean execute(Player player, String[] args) {
-        switch (args[1].toLowerCase(Locale.ROOT)) {
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (plugin.getStoryArcManager().isPostArcOne() && switch (action) {
+            case "herobrinekill", "codepapers", "puzzlestart", "boss2complete" -> true;
+            default -> false;
+        }) {
+            player.sendMessage("§cThis story action requires Arc 1.");
+            return true;
+        }
+        switch (action) {
             case "herobrinekill" -> {
                 if (!plugin.getFinaleManager().debugKillHerobrine(player)) {
                     player.sendMessage("§cNo active Herobrine found.");
@@ -37,6 +45,10 @@ record BossCommand(Shifter plugin) {
             }
             case "drifterfight" -> {
                 boolean started = plugin.getDrifterManager().startNearestDebugFight(player.getLocation());
+                if (!started && plugin.getStoryArcManager().isPostArcOne()) {
+                    player.sendMessage("§cSpawn a debug Drifter first.");
+                    return true;
+                }
                 if (!started) {
                     plugin.getDrifterManager().beginStageThreeFight();
                 }

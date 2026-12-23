@@ -5,7 +5,15 @@ import java.util.Locale;
 
 record SetupCommand(Shifter plugin) {
     boolean execute(Player player, String[] args) {
-        switch (args[1].toLowerCase(Locale.ROOT)) {
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if (plugin.getStoryArcManager().isPostArcOne() && switch (action) {
+            case "setspawn", "setmatrix", "setcompass", "setshrine", "setcodewall", "setbossdropwall" -> true;
+            default -> false;
+        }) {
+            player.sendMessage("§cThis setup action requires Arc 1.");
+            return true;
+        }
+        switch (action) {
             case "setspawn" -> {
                 if (args.length < 3) {
                     player.sendMessage("§cUsage: /shift setup setspawn <1|2>");

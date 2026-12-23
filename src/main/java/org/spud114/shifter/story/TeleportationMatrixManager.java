@@ -7,7 +7,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.spud114.shifter.Shifter;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -60,7 +59,7 @@ public class TeleportationMatrixManager
     private static final String CONFIG_COMPASS_UNLOCK =
             "story.matrix.compass-unlock-at";
 
-    private final JavaPlugin plugin;
+    private final Shifter plugin;
     private long countdownTick =
             0L;
 
@@ -333,6 +332,7 @@ public class TeleportationMatrixManager
     }
 
     public void onStoryMasterFirstShift() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         /*
          * Only fire once for the entire storyline.
@@ -400,7 +400,7 @@ public class TeleportationMatrixManager
     }
 
     public TeleportationMatrixManager(
-            JavaPlugin plugin,
+            Shifter plugin,
             ShifterStoryManager storyManager
     ) {
 
@@ -605,11 +605,9 @@ public class TeleportationMatrixManager
         ItemStack matrix =
                 createMatrix();
 
-        if (plugin instanceof Shifter shifter
-                &&
-                shifter.getRelicLifecycleManager() != null) {
+        if (plugin.getRelicLifecycleManager() != null) {
 
-            shifter.getRelicLifecycleManager()
+            plugin.getRelicLifecycleManager()
                     .assignOwner(
                             matrix,
                             player,
@@ -693,6 +691,7 @@ public class TeleportationMatrixManager
             Player user,
             ItemStack item
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return false;
 
 
         if (user == null
@@ -1172,6 +1171,7 @@ public class TeleportationMatrixManager
     }
 
     public void tickCountdown() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         countdownTick++;
 
@@ -1322,6 +1322,7 @@ public class TeleportationMatrixManager
     }
 
     public void revealTimerToEveryone() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (isTimerRevealed()) {
             return;

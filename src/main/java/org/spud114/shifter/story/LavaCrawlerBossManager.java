@@ -511,6 +511,7 @@ public class LavaCrawlerBossManager
     public void phasePlayersAndStart(
             Collection<UUID> playerIds
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         if (!allPitsConfigured()) {
 
@@ -613,9 +614,7 @@ public class LavaCrawlerBossManager
                     end
             );
 
-            player.setInvulnerable(
-                    true
-            );
+            plugin.getArcTasks().protect(player);
 
             player.sendTitle(
                     "§6§lTHE HEAT BELOW",
@@ -626,7 +625,7 @@ public class LavaCrawlerBossManager
             );
         }
 
-        new BukkitRunnable() {
+        plugin.getArcTasks().track(new BukkitRunnable() {
 
             private int step;
 
@@ -768,9 +767,7 @@ public class LavaCrawlerBossManager
                         );
                     }
 
-                    player.setInvulnerable(
-                            false
-                    );
+                    plugin.getArcTasks().release(player);
 
                     player.setFallDistance(
                             0
@@ -779,11 +776,7 @@ public class LavaCrawlerBossManager
 
                 startBoss();
             }
-        }.runTaskTimer(
-                plugin,
-                1L,
-                1L
-        );
+        }.runTaskTimer(plugin, 1L, 1L));
     }
 
     private void startBoss() {
@@ -2439,19 +2432,11 @@ public class LavaCrawlerBossManager
                 );
 
         rewardPlayers();
-
-        plugin.getConfig()
-                .set(
-                        COMPLETED,
-                        true
-                );
-
-        plugin.saveConfig();
-
-        plugin.getNetherBossGatewayManager()
-                .beginGatewayStage(
-                        participants
-                );
+        if (plugin.getStoryArcManager().isArcOne()) {
+            plugin.getConfig().set(COMPLETED, true);
+            plugin.saveConfig();
+            plugin.getNetherBossGatewayManager().beginGatewayStage(participants);
+        }
 
         removeBossEntities();
 
@@ -2563,14 +2548,15 @@ public class LavaCrawlerBossManager
 
         plugin.saveConfig();
 
-        applyBonusHearts(
-                player
-        );
+        // Apply only the earned heart. The base can include non-story health.
+        AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
+        if (health != null) health.setBaseValue(health.getBaseValue() + 2.0);
     }
 
     public void applyBonusHearts(
             Player player
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         int hearts =
                 plugin.getConfig()
@@ -2617,6 +2603,7 @@ public class LavaCrawlerBossManager
                                 0
                         );
 
+        if (hearts == 0 && lostHearts == 0) return;
         double baseline =
                 Math.max(
                         2.0,
@@ -2626,6 +2613,9 @@ public class LavaCrawlerBossManager
                                         *
                                         2.0
                 );
+
+        // Do not overwrite a custom or already restored player base on join.
+        if (currentBase != 20.0 && currentBase != baseline) return;
 
         double newMaximum =
                 baseline
@@ -2656,27 +2646,16 @@ public class LavaCrawlerBossManager
     public void onJoin(
             PlayerJoinEvent event
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         /*
          * ShrineManager reapplies its permanent heart curse
          * during join. Run one tick later so our earned heart
          * reward is layered back on top of that value.
          */
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> {
-
-                            if (event.getPlayer()
-                                    .isOnline()) {
-
-                                applyBonusHearts(
-                                        event.getPlayer()
-                                );
-                            }
-                        },
-                        2L
-                );
+        plugin.getArcTasks().later(() -> {
+            if (event.getPlayer().isOnline()) applyBonusHearts(event.getPlayer());
+        }, 2L);
     }
 
     /*
@@ -4106,8 +4085,9 @@ public class LavaCrawlerBossManager
     public void shutdown() {
 
         removeBossEntities();
-
-        state =
-                State.DEAD;
+        state = State.DEAD;
+        participants.clear();
+        grabbedPlayer = null;
+        airborneAnchor = null;
     }
 }

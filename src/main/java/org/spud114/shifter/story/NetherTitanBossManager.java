@@ -532,6 +532,7 @@ public class NetherTitanBossManager
     public boolean debugComplete(
             Player player
     ) {
+        if (!plugin.getStoryArcManager().isArcOne()) return false;
 
         if (isActive()) {
 
@@ -2139,25 +2140,14 @@ public class NetherTitanBossManager
                     );
         }
 
-        for (Player player :
-                onlineParticipants()) {
-
-            player.sendTitle(
-                    "§6§lSECOND MINIBOSS DEFEATED",
-                    "§7The final signal awakens.",
-                    8,
-                    55,
-                    15
-            );
-        }
-
-        state =
-                State.DEAD;
-
+        state = State.DEAD;
         removeEntities();
-
-        plugin.getNetherBossGatewayManager()
-                .completeSecondBoss();
+        if (plugin.getStoryArcManager().isArcOne()) {
+            for (Player player : onlineParticipants()) {
+                player.sendTitle("§6§lSECOND MINIBOSS DEFEATED", "§7The final signal awakens.", 8, 55, 15);
+            }
+            plugin.getNetherBossGatewayManager().completeSecondBoss();
+        }
     }
 
     /*

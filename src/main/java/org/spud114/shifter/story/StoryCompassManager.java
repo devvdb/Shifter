@@ -12,6 +12,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
@@ -43,6 +44,7 @@ public class StoryCompassManager implements Listener {
     private final NamespacedKey stageKey;
 
     private int glowTick;
+    private UUID glowingPlayer;
 
     public StoryCompassManager(
             Shifter plugin,
@@ -231,6 +233,7 @@ public class StoryCompassManager implements Listener {
      * a brand-new account a future compass.
      */
     public boolean issueStoryCompass(int stage) {
+        if (!plugin.getStoryArcManager().isArcOne()) return false;
         if (stage < 1 || stage > 6) return false;
 
         int unlocked = plugin.getConfig().getInt(
@@ -284,6 +287,7 @@ public class StoryCompassManager implements Listener {
     }
 
     private void deliverIssuedCompass(Player player, int stage) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         giveCompass(player, stage);
 
         plugin.getConfig().set(CONFIG_PENDING_STAGE, null);
@@ -338,31 +342,13 @@ public class StoryCompassManager implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
-        Bukkit.getScheduler().runTaskLater(
-                plugin,
-                () -> {
-                    if (!player.isOnline()) return;
-
-                    int pending = plugin.getConfig().getInt(
-                            CONFIG_PENDING_STAGE,
-                            0
-                    );
-
-                    int unlocked = plugin.getConfig().getInt(
-                            CONFIG_UNLOCKED_STAGE,
-                            0
-                    );
-
-                    if (pending <= 0 || pending != unlocked) return;
-
-                    if (!storyManager.getOnlineSurvivors().contains(player)) {
-                        return;
-                    }
-
-                    deliverIssuedCompass(player, pending);
-                },
-                5L
-        );
+        plugin.getArcTasks().later(() -> {
+            if (!player.isOnline()) return;
+            int pending = plugin.getConfig().getInt(CONFIG_PENDING_STAGE, 0);
+            int unlocked = plugin.getConfig().getInt(CONFIG_UNLOCKED_STAGE, 0);
+            if (pending <= 0 || pending != unlocked) return;
+            if (storyManager.getOnlineSurvivors().contains(player)) deliverIssuedCompass(player, pending);
+        }, 5L);
     }
 
     /*
@@ -371,6 +357,7 @@ public class StoryCompassManager implements Listener {
      * lair entrance stick.
      */
     public void setFixedTarget(int stage, Location location) {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
         if (stage < 1 || stage > 4
                 || location == null
                 || location.getWorld() == null) {
@@ -548,6 +535,7 @@ public class StoryCompassManager implements Listener {
      * hand the current compass to one another.
      */
     public void tick() {
+        if (!plugin.getStoryArcManager().isArcOne()) return;
 
         glowTick++;
 
@@ -700,6 +688,7 @@ public class StoryCompassManager implements Listener {
             return;
         }
 
+        glowingPlayer = player.getUniqueId();
         player.addPotionEffect(
                 new PotionEffect(
                         PotionEffectType.GLOWING,
@@ -710,6 +699,22 @@ public class StoryCompassManager implements Listener {
                         false
                 )
         );
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        if (event.getPlayer().getUniqueId().equals(glowingPlayer)) stopGlow();
+    }
+
+    public void stopGlow() {
+        if (glowingPlayer == null) return;
+        Player player = Bukkit.getPlayer(glowingPlayer);
+        glowingPlayer = null;
+        if (player == null) return;
+        PotionEffect effect = player.getPotionEffect(PotionEffectType.GLOWING);
+        if (effect != null && effect.getAmplifier() == 0 && !effect.hasParticles() && !effect.hasIcon()) {
+            player.removePotionEffect(PotionEffectType.GLOWING);
+        }
     }
 
     private void clearCurrentHolderGlow() {
