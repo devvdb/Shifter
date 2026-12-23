@@ -84,9 +84,6 @@ public class WalkerCombat {
      * ========================================
      */
 
-    private static final long GROUND_POUND_INTERVAL =
-            20L * 30L;
-
     /*
      * Ground-pound animation:
      *

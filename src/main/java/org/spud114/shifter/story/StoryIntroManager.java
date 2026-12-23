@@ -94,9 +94,6 @@ public class StoryIntroManager
     private static final int POST_PACK_LOAD_DELAY_TICKS =
             20;
 
-    private static final int INTRO_START_DELAY_TICKS =
-            10;
-
     private static final int CAPTION_STAY_TICKS =
             48;
 
@@ -634,24 +631,6 @@ public class StoryIntroManager
                         0.0,
                         0.5
                 );
-    }
-
-    private void applyAssignedSpawn(
-            Player player
-    ) {
-
-        Location spawn =
-                getAssignedStorySpawn(
-                        player
-                );
-
-        /*
-         * This controls later death respawns too.
-         */
-        player.setRespawnLocation(
-                spawn,
-                true
-        );
     }
 
     private String spawnAssignmentPath(

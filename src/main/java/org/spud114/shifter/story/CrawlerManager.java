@@ -324,7 +324,6 @@ public class CrawlerManager implements Listener {
 
     private Boss boss;
     private boolean waveActive;
-    private boolean transitioning;
     private int tick;
     private int nextWave;
 
@@ -699,7 +698,7 @@ public class CrawlerManager implements Listener {
             ensureSpawnerVisuals();
         }
 
-        if (waveActive && !transitioning && boss == null && tick >= nextWave) {
+        if (waveActive && boss == null && tick >= nextWave) {
             spawnPack();
             nextWave = tick + WAVE_INTERVAL;
         }
@@ -1226,109 +1225,6 @@ public class CrawlerManager implements Listener {
     }
 
     /* =========================================================
-       TRANSITION TO BOSS
-       ========================================================= */
-
-    private void beginBossTransition() {
-        if (transitioning) return;
-
-        transitioning = true;
-        waveActive = false;
-        removeNormalCrawlers();
-
-        Location chamber = loadLocation(CHAMBER);
-        if (chamber == null) {
-            transitioning = false;
-            forEachEncounterPlayer(p ->
-                    p.sendMessage("§cCrawler boss chamber is not configured. Use /shift item setcrawlerchamber."));
-            return;
-        }
-
-        List<Player> players = onlineEncounterPlayers();
-
-        if (players.isEmpty()) {
-            transitioning = false;
-            spawnBoss(chamber);
-            return;
-        }
-
-        Map<UUID, Location> starts = new HashMap<>();
-        Map<UUID, Location> ends = new HashMap<>();
-
-        for (int i = 0; i < players.size(); i++) {
-            Player player = players.get(i);
-            starts.put(player.getUniqueId(), player.getLocation().clone());
-
-            double angle = players.size() <= 1 ? 0 : Math.PI * 2.0 * i / players.size();
-            ends.put(
-                    player.getUniqueId(),
-                    chamber.clone().add(Math.cos(angle) * 4.0, 0, Math.sin(angle) * 4.0)
-            );
-
-            plugin.getArcTasks().protect(player);
-            player.sendTitle("§4§lTHE NEST OPENS", "§7The floor gives way beneath you.", 6, 45, 10);
-        }
-
-        plugin.getArcTasks().track(new BukkitRunnable() {
-            int step;
-            static final int DURATION = 70;
-
-            @Override
-            public void run() {
-                step++;
-                double t = Math.min(1.0, step / (double) DURATION);
-                double eased = t * t * (3.0 - 2.0 * t);
-
-                for (Player player : players) {
-                    if (!player.isOnline()) continue;
-
-                    Location start = starts.get(player.getUniqueId());
-                    Location end = ends.get(player.getUniqueId());
-                    if (start == null || end == null) continue;
-
-                    double r = Math.sin(Math.PI * t) * .45;
-                    double a = step * .48;
-
-                    Location next = new Location(
-                            chamber.getWorld(),
-                            lerp(start.getX(), end.getX(), eased) + Math.cos(a) * r,
-                            lerp(start.getY(), end.getY(), eased),
-                            lerp(start.getZ(), end.getZ(), eased) + Math.sin(a) * r,
-                            end.getYaw(),
-                            end.getPitch()
-                    );
-
-                    player.teleport(next);
-                    player.setFallDistance(0);
-
-                    if (step % 3 == 0) {
-                        player.getWorld().spawnParticle(
-                                Particle.SCULK_SOUL,
-                                player.getLocation().clone().add(0, 1, 0),
-                                4, .4, .6, .4, .02
-                        );
-                    }
-                }
-
-                if (step < DURATION) return;
-
-                cancel();
-
-                for (Player player : players) {
-                    if (!player.isOnline()) continue;
-                    Location end = ends.get(player.getUniqueId());
-                    if (end != null) player.teleport(end);
-                    plugin.getArcTasks().release(player);
-                    player.setFallDistance(0);
-                }
-
-                transitioning = false;
-                spawnBoss(chamber);
-            }
-        }.runTaskTimer(plugin, 1L, 1L));
-    }
-
-    /* =========================================================
        GREAT CRAWLER
        ========================================================= */
 
@@ -1350,7 +1246,7 @@ public class CrawlerManager implements Listener {
     // The original crawlerboss action remains a Lava Crawler alias.
     public void debugStartGreatCrawler(Player player) {
         if (!plugin.getStoryArcManager().isPostArcOne()) return;
-        if (waveActive || transitioning || boss != null || isReplayCoolingDown()) {
+        if (waveActive || boss != null || isReplayCoolingDown()) {
             player.sendMessage("§cThe Crawler encounter is active or cooling down.");
             return;
         }
@@ -1755,7 +1651,6 @@ public class CrawlerManager implements Listener {
         encounterPlayers.clear();
 
         waveActive = false;
-        transitioning = false;
         removeNormalCrawlers();
         removeFlyers();
     }
@@ -3124,9 +3019,6 @@ public class CrawlerManager implements Listener {
         waveActive =
                 false;
 
-        transitioning =
-                false;
-
         removeNormalCrawlers();
         removeFlyers();
 
@@ -3296,7 +3188,7 @@ public class CrawlerManager implements Listener {
        ========================================================= */
 
     public void loadConfiguredVisuals() {
-        if (waveActive || transitioning || boss != null || !spawners.isEmpty()) return;
+        if (waveActive || boss != null || !spawners.isEmpty()) return;
         removeTaggedEntities();
 
         if (plugin.getStoryArcManager().isPostArcOne()) {
@@ -3339,7 +3231,6 @@ public class CrawlerManager implements Listener {
             }
         }
         waveActive = false;
-        transitioning = false;
         tick = 0;
         nextWave = 0;
 

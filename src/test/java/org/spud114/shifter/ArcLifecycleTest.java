@@ -148,6 +148,20 @@ public class ArcLifecycleTest {
         verify(player, never()).kickPlayer(anyString());
     }
 
+    @Test public void unshiftListenerStaysRegisteredOnceAcrossLiveArcChanges() {
+        config.set("story.arc.current", 1);
+        Shifter plugin = start();
+        var listener = ArgumentCaptor.forClass(org.spud114.shifter.listener.UnshiftListener.class);
+        try (var handlers = mockStatic(HandlerList.class)) {
+            for (int arc : new int[]{2, 3, 1}) {
+                assertTrue(plugin.getStoryArcManager().setCurrentArc(arc));
+            }
+            verify(events).registerEvents(listener.capture(), eq(plugin));
+            handlers.verify(() -> HandlerList.unregisterAll(listener.getValue()), never());
+        }
+        plugin.onDisable();
+    }
+
     @Test public void transitionCancelsTimersAndRestoresProtectionWithoutResettingHistory() {
         config.set("story.arc.current", 1);
         Shifter plugin = start();

@@ -3,7 +3,6 @@ package org.spud114.shifter;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.spud114.shifter.listener.ShiftDisconnectListener;
 import org.spud114.shifter.listener.TeleportationMatrixListener;
 import org.spud114.shifter.listener.UnshiftListener;
 import org.spud114.shifter.listener.WalkerInputListener;
@@ -298,7 +297,7 @@ public final class Shifter
                 shrineManager, new ShrineHitListener(this), stageFourManager, crawlerPuzzleManager,
                 rallyManager, sniperSpoilerGuard);
 
-        register(List.of(arcTasks, new UnshiftListener(shiftManager), new ShiftDisconnectListener(shiftManager),
+        register(List.of(arcTasks, new UnshiftListener(shiftManager),
                 new WalkerInputListener(shiftManager), relicLifecycleManager, walkerRideManager,
                 relicWeaponManager, sniperWeaponManager, drifterManager, rewardManager, crawlerManager,
                 lavaCrawlerBossManager, netherBossGatewayManager, netherTitanBossManager,

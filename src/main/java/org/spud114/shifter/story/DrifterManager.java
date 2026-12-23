@@ -135,7 +135,6 @@ public class DrifterManager implements Listener {
      */
     private static final double STAGE4_MAGNET_SUCCESS_CHANCE = 0.50;
     private static final int STAGE4_MAGNET_TUG_TICKS = 20 * 6;
-    private static final double STAGE4_MAGNET_MAX_RANGE = 24.0;
     private static final double STAGE4_MAGNET_PULL_SPEED = 0.85;
     private static final double STAGE4_ESCAPE_SPEED = 0.62;
     private static final double STAGE4_TECHNICIAN_DRAG = 0.085;

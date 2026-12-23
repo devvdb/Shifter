@@ -40,7 +40,7 @@ public final class ShiftCommand implements CommandExecutor {
         }
         if (!root.allows(sender)) return denied(sender);
         if (root == Category.HELP) return help.show(sender, args);
-        if (root == Category.SHIFT || root == Category.UNSHIFT) return transformation.execute(sender, args);
+        if (root == Category.SHIFT || root == Category.UNSHIFT) return transformation.execute((Player) sender, args);
         if (args.length == 1) {
             if (root == Category.STORY) return story.execute(sender, args);
             return help.category(sender, root);
@@ -57,8 +57,8 @@ public final class ShiftCommand implements CommandExecutor {
         if (!action.allows(sender)) return denied(sender);
 
         return switch (action.category()) {
-            case BOSS -> boss.execute((Player) sender, args);
-            case SETUP -> setup.execute((Player) sender, args);
+            case BOSS -> boss.execute((Player) sender, action, args);
+            case SETUP -> setup.execute((Player) sender, action, args);
             case ITEM -> item.execute(sender, args);
             case ROLE -> role.execute(sender, args);
             case STORY -> story.execute(sender, args);

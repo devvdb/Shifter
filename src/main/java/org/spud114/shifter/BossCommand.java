@@ -2,19 +2,14 @@ package org.spud114.shifter;
 
 import org.bukkit.entity.Player;
 import java.util.UUID;
-import java.util.Locale;
 
 record BossCommand(Shifter plugin) {
-    boolean execute(Player player, String[] args) {
-        String action = args[1].toLowerCase(Locale.ROOT);
-        if (plugin.getStoryArcManager().isPostArcOne() && switch (action) {
-            case "herobrinekill", "codepapers", "puzzlestart", "boss2complete" -> true;
-            default -> false;
-        }) {
+    boolean execute(Player player, CommandCatalog.Action action, String[] args) {
+        if (action.arcOne() && plugin.getStoryArcManager().isPostArcOne()) {
             player.sendMessage("§cThis story action requires Arc 1.");
             return true;
         }
-        switch (action) {
+        switch (action.name()) {
             case "herobrinekill" -> {
                 if (!plugin.getFinaleManager().debugKillHerobrine(player)) {
                     player.sendMessage("§cNo active Herobrine found.");

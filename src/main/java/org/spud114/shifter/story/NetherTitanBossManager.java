@@ -8,7 +8,6 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
@@ -34,11 +33,9 @@ import org.spud114.shifter.Shifter;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -2505,28 +2502,6 @@ public class NetherTitanBossManager
         );
 
         updateVisuals();
-    }
-
-    private boolean isRightLegPart(
-            int index
-    ) {
-
-        return index == 0
-                ||
-                index == 2
-                ||
-                index == 4;
-    }
-
-    private boolean isLeftLegPart(
-            int index
-    ) {
-
-        return index == 1
-                ||
-                index == 3
-                ||
-                index == 5;
     }
 
     private boolean isRightArmPart(

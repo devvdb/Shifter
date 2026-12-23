@@ -138,8 +138,9 @@ public class WalkerRegressionTest extends GameplayFixture {
             run("shift");
             PlayerQuitEvent event = mock(PlayerQuitEvent.class);
             when(event.getPlayer()).thenReturn(player);
-            new UnshiftListener(shifts).onQuit(event);
-            new ShiftDisconnectListener(shifts).onPlayerQuit(event);
+            var listener = new UnshiftListener(shifts);
+            listener.onQuit(event);
+            listener.onQuit(event);
             assertFalse(shifts.isShifted(player));
             assertFalse(shifts.canShift(player));
             verify(walkers.constructed().getFirst()).remove();

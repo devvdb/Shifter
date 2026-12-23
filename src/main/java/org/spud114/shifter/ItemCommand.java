@@ -52,7 +52,7 @@ record ItemCommand(Shifter plugin) {
             }
             case "relic", "weapon" -> {
                 if (args.length < 4) {
-                    sender.sendMessage("§cUsage: /shift item relic <heartforge|gale|voidwing|gravetide|ashenstep|wardensbell|frostbound|echoshard> <player>");
+                    sender.sendMessage("§cUsage: /shift item relic <" + String.join("|", CommandCatalog.RELICS) + "> <player>");
                     return true;
                 }
                 Player online = findOnlinePlayer(args[3]);

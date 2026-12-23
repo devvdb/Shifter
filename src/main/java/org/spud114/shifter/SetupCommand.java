@@ -1,19 +1,14 @@
 package org.spud114.shifter;
 
 import org.bukkit.entity.Player;
-import java.util.Locale;
 
 record SetupCommand(Shifter plugin) {
-    boolean execute(Player player, String[] args) {
-        String action = args[1].toLowerCase(Locale.ROOT);
-        if (plugin.getStoryArcManager().isPostArcOne() && switch (action) {
-            case "setspawn", "setmatrix", "setcompass", "setshrine", "setcodewall", "setbossdropwall" -> true;
-            default -> false;
-        }) {
+    boolean execute(Player player, CommandCatalog.Action action, String[] args) {
+        if (action.arcOne() && plugin.getStoryArcManager().isPostArcOne()) {
             player.sendMessage("§cThis setup action requires Arc 1.");
             return true;
         }
-        switch (action) {
+        switch (action.name()) {
             case "setspawn" -> {
                 if (args.length < 3) {
                     player.sendMessage("§cUsage: /shift setup setspawn <1|2>");

@@ -136,6 +136,29 @@ public class CommandRoutingTest {
         verifyNoMoreInteractions(shifts);
     }
 
+    @Test public void storyOnlyBossAndSetupRoutesKeepTheirArcGuardsAcrossAliases() {
+        var puzzle = mock(CrawlerPuzzleManager.class);
+        when(plugin.getCrawlerPuzzleManager()).thenReturn(puzzle);
+        for (String root : List.of("boss", "debug")) run(root, "codepapers");
+        for (String root : List.of("setup", "item")) run(root, "setcodewall");
+        verify(puzzle, times(2)).giveCodePapers(player);
+        verify(puzzle, times(2)).giveCodeWallSetter(player);
+        clearInvocations(puzzle, player);
+        when(arcs.isPostArcOne()).thenReturn(true);
+        for (String root : List.of("boss", "debug")) {
+            for (String action : List.of("herobrinekill", "codepapers", "puzzlestart", "boss2complete")) {
+                run(root, action);
+            }
+        }
+        for (String root : List.of("setup", "item")) {
+            for (String action : List.of("setspawn", "setmatrix", "setcompass", "setshrine", "setcodewall", "setbossdropwall")) {
+                run(root, action, "1");
+            }
+        }
+        verify(player, times(20)).sendMessage(contains("requires Arc 1"));
+        verifyNoInteractions(puzzle);
+    }
+
     @Test public void weaponAndRelicStillGrantTheSameItem() {
         RelicWeaponManager relics = mock(RelicWeaponManager.class);
         when(plugin.getRelicWeaponManager()).thenReturn(relics);
