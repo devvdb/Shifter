@@ -2,6 +2,7 @@ name: Shifter
 version: 1.0
 main: org.spud114.shifter.Shifter
 api-version: '1.21'
+softdepend: [EtherCinematics]
 
 commands:
   shift:

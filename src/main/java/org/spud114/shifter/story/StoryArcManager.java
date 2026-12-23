@@ -117,7 +117,7 @@ public final class StoryArcManager {
             return false;
         }
 
-        boolean wasArcOne = isArcOne();
+        int previous = getCurrentArc();
         plugin.getConfig()
                 .set(
                         ARC_PATH,
@@ -126,7 +126,11 @@ public final class StoryArcManager {
 
         plugin.saveConfig();
 
-        if (wasArcOne != isArcOne()) {
+        // Camera diagnostics end even on 2 <-> 3, where reusable encounters continue.
+        if (previous != arc && plugin.getCutsceneAdapter() != null) {
+            plugin.getCutsceneAdapter().cancel();
+        }
+        if ((previous == 1) != isArcOne()) {
             plugin.onArcBoundary();
         }
 

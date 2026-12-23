@@ -129,6 +129,10 @@ public final class WalkerRideManager
         );
     }
 
+    public boolean isRiding(Player player) {
+        return riders.containsKey(player.getUniqueId());
+    }
+
     public void tick() {
 
         Iterator<Map.Entry<UUID, UUID>> iterator =

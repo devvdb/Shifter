@@ -38,6 +38,7 @@ public final class Shifter
         extends JavaPlugin {
 
     private ArcTasks arcTasks;
+    private CutsceneAdapter cutscenes;
     private List<Listener> arcOneListeners = List.of();
 
     private ShiftManager shiftManager;
@@ -89,6 +90,7 @@ public final class Shifter
     @Override
     public void onEnable() {
         arcTasks = new ArcTasks(this);
+        cutscenes = new EtherCinematicsAdapter(this);
 
         getLogger().info(
                 "Shifter has been enabled!"
@@ -297,7 +299,7 @@ public final class Shifter
                 shrineManager, new ShrineHitListener(this), stageFourManager, crawlerPuzzleManager,
                 rallyManager, sniperSpoilerGuard);
 
-        register(List.of(arcTasks, new UnshiftListener(shiftManager),
+        register(List.of(arcTasks, cutscenes, new UnshiftListener(shiftManager),
                 new WalkerInputListener(shiftManager), relicLifecycleManager, walkerRideManager,
                 relicWeaponManager, sniperWeaponManager, drifterManager, rewardManager, crawlerManager,
                 lavaCrawlerBossManager, netherBossGatewayManager, netherTitanBossManager,
@@ -371,8 +373,13 @@ public final class Shifter
         return arcTasks;
     }
 
+    public CutsceneAdapter getCutsceneAdapter() {
+        return cutscenes;
+    }
+
     @Override
     public void onDisable() {
+        if (cutscenes != null) cutscenes.cancel();
         if (arcTasks != null) arcTasks.stop();
         if (compassManager != null && storyArcManager.isArcOne()) compassManager.stopGlow();
 

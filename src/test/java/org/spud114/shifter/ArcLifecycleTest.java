@@ -2,14 +2,17 @@ package org.spud114.shifter;
 
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Server;
 import org.bukkit.Location;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.After;
@@ -146,6 +149,38 @@ public class ArcLifecycleTest {
         }
         bukkit.verify(() -> Bukkit.getBanList(BanList.Type.NAME), never());
         verify(player, never()).kickPlayer(anyString());
+    }
+
+    @Test public void shifterDisableCancelsPendingCinematicMonitor() {
+        config.set("story.arc.current", 2);
+        config.set("ethercinematics.enabled", true);
+        config.set("ethercinematics.test-scene", "test");
+        config.set("ethercinematics.expected-ticks", 100);
+        Shifter plugin = start();
+        var provider = mock(Plugin.class);
+        var command = mock(PluginCommand.class);
+        when(events.getPlugin("EtherCinematics")).thenReturn(provider);
+        when(provider.getDescription()).thenReturn(new PluginDescriptionFile("EtherCinematics", "1.1.0", "test.Main"));
+        var packets = mock(Plugin.class);
+        when(events.getPlugin("packetevents")).thenReturn(packets);
+        when(packets.isEnabled()).thenReturn(true);
+        when(provider.isEnabled()).thenReturn(true);
+        when(server.getPluginCommand("ecine")).thenReturn(command);
+        when(command.getName()).thenReturn("ecine");
+        when(command.getPlugin()).thenReturn(provider);
+        when(command.testPermissionSilent(player)).thenReturn(true);
+        var monitor = mock(BukkitTask.class);
+        when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(1L), eq(1L))).thenReturn(monitor);
+        when(player.getWalkSpeed()).thenReturn(0.2f);
+        when(player.isOnline()).thenReturn(true);
+        when(player.isOp()).thenReturn(true);
+        when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(player.getLocation()).thenReturn(new Location(null, 0, 64, 0));
+        when(server.dispatchCommand(player, "ecine play test @p")).thenReturn(true);
+        plugin.getCutsceneAdapter().play(player);
+        plugin.onDisable();
+        verify(server, never()).dispatchCommand(player, "ecine stop");
+        verify(monitor).cancel();
     }
 
     @Test public void unshiftListenerStaysRegisteredOnceAcrossLiveArcChanges() {
