@@ -86,6 +86,11 @@ record BossCommand(Shifter plugin) {
                 return true;
             }
             case "crawlerboss" -> {
+                if (args.length == 3 && args[2].equalsIgnoreCase("great")
+                        && plugin.getStoryArcManager().isPostArcOne()) {
+                    plugin.getCrawlerManager().debugStartGreatCrawler(player);
+                    return true;
+                }
                 if (plugin.getCrawlerManager().debugStartBoss(player)) {
                     player.sendMessage("§6DEBUG: §fLava Crawler spawned.");
                 }

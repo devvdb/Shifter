@@ -232,6 +232,7 @@ public class DrifterManager implements Listener {
         private boolean stageFourMagnetAttemptedThisFlight = false;
         private Vector stageFourEscapeDirection;
         private int dyingStartTick;
+        private int removalTicks;
 
         private DrifterInstance(Location anchor, DrifterKind kind) {
             this.anchor = anchor.clone();
@@ -570,7 +571,12 @@ public class DrifterManager implements Listener {
     }
 
     private boolean tickInstance(DrifterInstance instance) {
-        if (instance.state == DrifterState.DEAD) return false;
+        if (instance.state == DrifterState.DEAD) {
+            // Stay reachable by shutdown and arc cleanup during the final five ticks.
+            if (--instance.removalTicks > 0) return true;
+            removeInstance(instance);
+            return false;
+        }
         instance.ticks++;
         checkRangedProjectiles(instance);
 
@@ -2002,7 +2008,7 @@ public class DrifterManager implements Listener {
             plugin.getStageFourManager().onStageFourDrifterDefeated();
         }
 
-        Bukkit.getScheduler().runTaskLater(plugin, () -> removeInstance(instance), 5L);
+        instance.removalTicks = 5;
     }
 
     private void spawnMagmaBurst(DrifterInstance instance, Location center) {
@@ -2406,6 +2412,7 @@ public class DrifterManager implements Listener {
         DrifterInstance nearest = null;
         double distance = Double.MAX_VALUE;
         for (DrifterInstance instance : debugDrifters) {
+            if (instance.state == DrifterState.DEAD) continue;
             if (instance.anchor.getWorld() != location.getWorld()) continue;
             double current = getHeadPosition(instance).distanceSquared(location);
             if (current < distance) {

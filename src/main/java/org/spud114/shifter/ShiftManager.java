@@ -1001,16 +1001,7 @@ public class ShiftManager {
                 );
 
         if (walker != null) {
-
-            remainingShiftTicks.remove(
-                    uuid
-            );
-
-            removeEnergyBar(
-                    uuid
-            );
-
-            walker.remove();
+            removeWithoutFinale(walker);
 
             remainingExhaustionTicks.put(
                     uuid,
@@ -1058,7 +1049,7 @@ public class ShiftManager {
         UUID id = player.getUniqueId();
         remainingShiftTicks.remove(id);
         removeEnergyBar(id);
-        Location ground = walker.getSafeGroundLocation();
+        Location ground = player.isOnline() ? walker.getSafeGroundLocation() : null;
         walker.remove();
         player.removePotionEffect(PotionEffectType.INVISIBILITY);
         if (player.isOnline() && ground != null) {
@@ -1080,7 +1071,7 @@ public class ShiftManager {
 
             try {
 
-                walker.remove();
+                removeWithoutFinale(walker);
 
             } catch (Exception exception) {
 

@@ -311,7 +311,7 @@ public final class RelicLifecycleManager
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDrop(
             PlayerDropItemEvent event
     ) {
@@ -342,7 +342,8 @@ public final class RelicLifecycleManager
             assignOwner(
                     stack,
                     event.getPlayer(),
-                    "legacy"
+                    stack.getItemMeta().getPersistentDataContainer()
+                            .getOrDefault(relicTypeKey, PersistentDataType.STRING, "legacy")
             );
 
             dropped.setItemStack(
@@ -363,7 +364,7 @@ public final class RelicLifecycleManager
                 );
     }
 
-    @EventHandler
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPickup(
             EntityPickupItemEvent event
     ) {

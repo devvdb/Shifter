@@ -486,6 +486,7 @@ public class CrawlerManager implements Listener {
 
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
+        if (boss != null) return;
         if (event.getTo() == null) return;
 
         Player player = event.getPlayer();
@@ -650,6 +651,7 @@ public class CrawlerManager implements Listener {
        ========================================================= */
 
     public boolean debugWaveStart(Player player) {
+        if (boss != null) return false;
         if (!allSpawnersConfigured()) {
             player.sendMessage("§cConfigure all four Crawler spawners first.");
             return false;
@@ -690,7 +692,7 @@ public class CrawlerManager implements Listener {
 
         if (plugin.getStoryArcManager().isPostArcOne()
                 && tick % 20 == 0
-                && !waveActive
+                && !waveActive && boss == null
                 && !isReplayCoolingDown()
                 && spawners.isEmpty()) {
 
@@ -1148,7 +1150,7 @@ public class CrawlerManager implements Listener {
             }
 
             Spawner spawner = spawners.get(spawnerIndex);
-            if (spawner != null) damageSpawner(spawner, player, damage);
+            if (spawner != null && boss == null) damageSpawner(spawner, player, damage);
             return;
         }
 
@@ -1343,6 +1345,22 @@ public class CrawlerManager implements Listener {
                 .debugStartBoss(
                         player
                 );
+    }
+
+    // The original crawlerboss action remains a Lava Crawler alias.
+    public void debugStartGreatCrawler(Player player) {
+        if (!plugin.getStoryArcManager().isPostArcOne()) return;
+        if (waveActive || transitioning || boss != null || isReplayCoolingDown()) {
+            player.sendMessage("§cThe Crawler encounter is active or cooling down.");
+            return;
+        }
+        Location chamber = loadLocation(CHAMBER);
+        if (chamber == null || chamber.getWorld() != player.getWorld()) {
+            player.sendMessage("§cA configured Crawler boss chamber in this world is required.");
+            return;
+        }
+        encounterPlayers.add(player.getUniqueId());
+        spawnBoss(chamber);
     }
 
     private void spawnBoss(Location chamberFloor) {
@@ -1734,6 +1752,7 @@ public class CrawlerManager implements Listener {
         Boss dead = boss;
         boss = null;
         removeBossVisual(dead);
+        encounterPlayers.clear();
 
         waveActive = false;
         transitioning = false;
@@ -3148,7 +3167,7 @@ public class CrawlerManager implements Listener {
                 }
         );
 
-        plugin.getArcTasks().track(Bukkit.getScheduler().runTaskLater(plugin, this::resetRuntime, 20L));
+        plugin.getArcTasks().encounterLater(this::resetRuntime, 20L);
     }
 
     private void rollReplayRewards(

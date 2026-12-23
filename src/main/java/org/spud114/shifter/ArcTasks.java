@@ -27,20 +27,37 @@ public final class ArcTasks implements Listener {
         this.plugin = plugin;
     }
 
-    public void later(Runnable action, long delay) {
+    // The puzzle listener can submit from async chat. Register before a boundary can cancel.
+    public synchronized void later(Runnable action, long delay) {
         long session = generation;
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        encounterLater(() -> {
             if (generation == session && plugin.getStoryArcManager().isArcOne()) {
                 action.run();
             }
         }, delay);
     }
 
+    public synchronized void encounterLater(Runnable action, long delay) {
+        class Pending implements Runnable {
+            BukkitTask task;
+
+            @Override public void run() {
+                synchronized (ArcTasks.this) {
+                    if (!timers.remove(task)) return;
+                }
+                action.run();
+            }
+        }
+        Pending pending = new Pending();
+        pending.task = plugin.getServer().getScheduler().runTaskLater(plugin, pending, delay);
+        timers.add(pending.task);
+    }
+
     public void next(Runnable action) {
         later(action, 1L);
     }
 
-    public void track(BukkitTask task) {
+    public synchronized void track(BukkitTask task) {
         timers.removeIf(BukkitTask::isCancelled);
         timers.add(task);
     }
@@ -81,12 +98,12 @@ public final class ArcTasks implements Listener {
 
     public void expire(Entity entity, long ticks) {
         debris.add(entity);
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        encounterLater(() -> {
             if (debris.remove(entity) && entity.isValid()) entity.remove();
         }, ticks);
     }
 
-    void stop() {
+    synchronized void stop() {
         generation++;
         timers.forEach(BukkitTask::cancel);
         timers.clear();
