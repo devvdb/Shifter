@@ -281,7 +281,7 @@ public final class Shifter
                     "shift"
             )
                     .setTabCompleter(
-                            new ShiftTabCompleter()
+                            new ShiftTabCompleter(this)
                     );
 
         } else {

@@ -5,207 +5,61 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.spud114.shifter.CommandCatalog.Action;
+import org.spud114.shifter.CommandCatalog.Category;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
-public class ShiftTabCompleter implements TabCompleter {
+public final class ShiftTabCompleter implements TabCompleter {
+    private final Shifter plugin;
+
+    public ShiftTabCompleter() {
+        this(null);
+    }
+
+    public ShiftTabCompleter(Shifter plugin) {
+        this.plugin = plugin;
+    }
 
     @Override
-    public List<String> onTabComplete(
-            CommandSender sender,
-            Command command,
-            String alias,
-            String[] args
-    ) {
-        if (args.length == 1) {
-            List<String> commands = new ArrayList<>(List.of("help"));
-            if (sender instanceof Player) {
-                commands.addAll(List.of("shift", "unshift"));
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 0) return List.of();
+        String typed = args[args.length - 1];
+        List<String> suggestions = new ArrayList<>();
+        Category root = Category.find(args[0]);
+        if (args.length == 1 || (args.length == 2 && root == Category.HELP)) {
+            for (Category category : Category.values()) {
+                if (category.allows(sender)) suggestions.add(category.key());
             }
-            if (sender.isOp()) {
-                commands.addAll(List.of("role", "item", "story"));
-                if (sender instanceof Player) {
-                    commands.add("debug");
+        } else if (root != null && root.allows(sender) && sender.isOp()) {
+            int arc = plugin == null ? 1 : plugin.getStoryArcManager().getCurrentArc();
+            if (args.length == 2) {
+                for (Action action : CommandCatalog.ACTIONS) {
+                    if ((root == action.category() || root == action.alias()) && action.visible(sender, arc)) {
+                        suggestions.add(action.name());
+                    }
+                }
+                if (root == Category.STORY) suggestions.addAll(List.of("1", "2", "3"));
+            } else {
+                Action action = CommandCatalog.resolve(root, args[1]);
+                if (action != null && action.visible(sender, arc)) {
+                    suggestions.addAll(arguments(action, args.length - 3));
                 }
             }
-            return filter(commands, args[0]);
         }
-
-        if (!sender.isOp() || args.length == 0
-                || (args[0].equalsIgnoreCase("debug") && !(sender instanceof Player))) {
-            return List.of();
-        }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("story")) {
-            return filter(List.of("1", "2", "3"), args[1]);
-        }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("role")) {
-            return filter(
-                    List.of("matrix", "sniper", "technician", "remove", "list"),
-                    args[1]
-            );
-        }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
-            return filter(
-                    List.of("matrix", "sniper", "relic", "weapon", "magnet", "compass", "setcompass", "setmatrix", "setspawn", "setcodewall", "setbossdropwall", "setlavapit", "setnethergatewall", "setnetherbossdest", "setnetherbossdropwall", "setnetherbossarena", "setcrawlerlair", "setcrawlerwall", "setcrawlerspawner", "setcrawlerchamber", "setshrine"),
-                    args[1]
-            );
-        }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("debug")) {
-            return filter(
-                    List.of(
-                            "status",
-                            "leg",
-                            "phase2",
-                            "pound",
-                            "core",
-                            "corekill",
-                            "defeat",
-                            "hitboxes",
-                            "herobrinekill",
-                            "drifterspawn",
-                            "drifterremove",
-                            "drifterremoveall",
-                            "drifterfight",
-                            "drifterstun",
-                            "drifterpin",
-                            "drifterkill",
-                            "drifter4spawn",
-                            "wavestart", "crawlerboss", "crawlerclear", "codepapers", "puzzlestart", "dunes", "lavaboss", "lavakill", "dividerboss", "dividerkill", "boss2complete", "resetmatrix",
-                            "resetroles",
-                            "intro",
-                            "resetstory"
-                    ),
-                    args[1]
-            );
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("debug")
-                && args[1].equalsIgnoreCase("leg")) {
-            return filter(List.of("1", "2", "3"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("setcompass")) {
-            return filter(List.of("1", "2", "3", "4"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("setmatrix")) {
-            return filter(List.of("1", "2"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("setspawn")) {
-            return filter(List.of("1", "2"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("setcrawlerspawner")) {
-            return filter(List.of("1", "2", "3", "4"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("setlavapit")) {
-            return filter(List.of("1", "2", "3"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && (args[1].equalsIgnoreCase("relic")
-                || args[1].equalsIgnoreCase("weapon"))) {
-
-            return filter(
-                    List.of(
-                            "heartforge",
-                            "gale",
-                            "voidwing",
-                            "gravetide",
-                            "ashenstep",
-                            "wardensbell",
-                            "frostbound",
-                            "echoshard"
-                    ),
-                    args[2]
-            );
-        }
-
-        if (args.length == 4
-                && args[0].equalsIgnoreCase("item")
-                && (args[1].equalsIgnoreCase("relic")
-                || args[1].equalsIgnoreCase("weapon"))) {
-
-            return playerNames(
-                    args[3]
-            );
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("compass")) {
-            return filter(List.of("1", "2", "3", "4", "5", "6"), args[2]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("item")
-                && (
-                args[1].equalsIgnoreCase("matrix")
-                        || args[1].equalsIgnoreCase("sniper")
-                        || args[1].equalsIgnoreCase("magnet")
-        )) {
-            return playerNames(args[2]);
-        }
-
-        if (args.length == 4
-                && args[0].equalsIgnoreCase("item")
-                && args[1].equalsIgnoreCase("compass")) {
-            return playerNames(args[3]);
-        }
-
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("role")
-                && (
-                args[1].equalsIgnoreCase("matrix")
-                        || args[1].equalsIgnoreCase("sniper")
-                        || args[1].equalsIgnoreCase("technician")
-                        || args[1].equalsIgnoreCase("remove")
-        )) {
-            return playerNames(args[2]);
-        }
-
-        return List.of();
+        return suggestions.stream().filter(s -> s.regionMatches(true, 0, typed, 0, typed.length())).toList();
     }
 
-    private List<String> playerNames(String typed) {
-        List<String> players = new ArrayList<>();
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            players.add(player.getName());
-        }
-        return filter(players, typed);
-    }
-
-    private List<String> filter(
-            List<String> possibilities,
-            String typed
-    ) {
-        String lower = typed.toLowerCase(Locale.ROOT);
-        List<String> matches = new ArrayList<>();
-        for (String possibility : possibilities) {
-            if (possibility.toLowerCase(Locale.ROOT).startsWith(lower)) {
-                matches.add(possibility);
-            }
-        }
-        return matches;
+    private List<String> arguments(Action action, int index) {
+        String[] arguments = action.arguments().split(" ");
+        if (index >= arguments.length) return List.of();
+        String token = arguments[index];
+        return switch (token) {
+            case "<type>" -> CommandCatalog.RELICS;
+            case "<player>" -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+            default -> token.contains("|")
+                    ? List.of(token.substring(1, token.length() - 1).split("[|]")) : List.of();
+        };
     }
 }

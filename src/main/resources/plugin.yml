@@ -6,4 +6,4 @@ api-version: '1.21'
 commands:
   shift:
     description: Show Shifter help, transform, or end a transformation
-    usage: /shift [help|shift|unshift|role|item|story|debug]
+    usage: /shift [help|shift|unshift|boss|setup|item|role|story|scene|debug]
