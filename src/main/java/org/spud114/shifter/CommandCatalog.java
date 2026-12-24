@@ -88,7 +88,13 @@ final class CommandCatalog {
         add(actions, Category.SETUP, Category.ITEM, true, "setspawn <1|2>", "setcodewall",
                 "setbossdropwall", "setshrine", "setmatrix <1|2>", "setcompass <1|2|3|4>");
         add(actions, Category.SCENE, Category.DEBUG, false, "dunes");
-        add(actions, Category.SCENE, null, false, "ecine <status|play|state|stop>");
+        add(actions, Category.SCENE, null, false, "ecine <status|play|state|stop>", "camera <play|rehearse|preview|list|hide|stop|state|pause|resume|seek>");
+
+        add(actions, Category.SCENE, null, false, "directorhelp", "create <id>", "edit <id>",
+                "point <add|cut|list|remove|update|time|swap>", "event <add|list|remove>",
+                "exitpoint <set|clear|show>", "chain <id>", "duration <seconds>", "rename <id>",
+                "duplicate <id>", "delete <id>", "live <create|edit|cue|start|rehearse|state|stop|list>",
+                "region <pos1|pos2|arm|disarm|reset|list|remove>", "approve <set|remove|list>");
         add(actions, Category.SCENE, Category.DEBUG, true, "intro");
         add(actions, Category.DEBUG, null, false, "status", "leg <1|2|3>", "phase2", "pound",
                 "core <health>", "corekill", "defeat", "hitboxes");

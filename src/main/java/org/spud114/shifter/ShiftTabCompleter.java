@@ -42,6 +42,12 @@ public final class ShiftTabCompleter implements TabCompleter {
                 }
                 if (root == Category.STORY) suggestions.addAll(List.of("1", "2", "3"));
             } else {
+                if (root == Category.SCENE && plugin != null && plugin.getCinematicCameraPrototype() != null) {
+                    var director = plugin.getCinematicCameraPrototype().director();
+                    var extra = director == null ? List.<String>of() : director.complete(args);
+                    if (!extra.isEmpty()) return extra.stream()
+                        .filter(s -> s.regionMatches(true, 0, typed, 0, typed.length())).toList();
+                }
                 Action action = CommandCatalog.resolve(root, args[1]);
                 if (action != null && action.visible(sender, arc)) {
                     suggestions.addAll(arguments(action, args.length - 3));

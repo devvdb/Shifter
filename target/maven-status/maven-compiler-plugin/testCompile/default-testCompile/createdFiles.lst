@@ -1,0 +1,10 @@
+org\spud114\shifter\ArcLifecycleTest.class
+org\spud114\shifter\GameplayFixture.class
+org\spud114\shifter\CommandRoutingTest.class
+org\spud114\shifter\CameraPathTest.class
+org\spud114\shifter\ShiftCommandTest.class
+org\spud114\shifter\EncounterRegressionTest.class
+org\spud114\shifter\RelicRegressionTest.class
+org\spud114\shifter\EtherCinematicsAdapterTest.class
+org\spud114\shifter\DirectorTimelineTest.class
+org\spud114\shifter\WalkerRegressionTest.class

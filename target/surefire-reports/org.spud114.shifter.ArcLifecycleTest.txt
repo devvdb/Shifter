@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: org.spud114.shifter.ArcLifecycleTest
+-------------------------------------------------------------------------------
+Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.660 s -- in org.spud114.shifter.ArcLifecycleTest

@@ -126,6 +126,9 @@ public final class StoryArcManager {
 
         plugin.saveConfig();
 
+        if (previous != arc && plugin.getCinematicCameraPrototype() != null) {
+            plugin.getCinematicCameraPrototype().cancel();
+        }
         // Camera diagnostics end even on 2 <-> 3, where reusable encounters continue.
         if (previous != arc && plugin.getCutsceneAdapter() != null) {
             plugin.getCutsceneAdapter().cancel();

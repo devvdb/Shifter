@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: org.spud114.shifter.CommandRoutingTest
+-------------------------------------------------------------------------------
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.324 s -- in org.spud114.shifter.CommandRoutingTest
